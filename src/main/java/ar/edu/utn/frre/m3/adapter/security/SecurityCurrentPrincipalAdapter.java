@@ -49,4 +49,12 @@ public class SecurityCurrentPrincipalAdapter implements CurrentPrincipalPort {
         return actual.equalsIgnoreCase(expected) || actual.replaceFirst("^ROLE_", "").equalsIgnoreCase(expected.replaceFirst("^ROLE_", ""));
     }
     public boolean isAuthenticated() { return getSubject().isPresent(); }
+    @Override
+    public Optional<String> claim(String name) {
+        Authentication a=authentication();
+        Object value=null;
+        if(a instanceof JwtAuthenticationToken jwt) value=jwt.getToken().getClaims().get(name);
+        else if(a!=null && a.getPrincipal() instanceof OidcUser user) value=user.getClaims().get(name);
+        return value==null || value.toString().isBlank() ? Optional.empty() : Optional.of(value.toString());
+    }
 }

@@ -95,11 +95,11 @@ class AvailabilityIntentTest {
         }
 
         @Test
-        @DisplayName("rejects null vehicleId")
-        void create_nullVehicleId_throwsNullPointer() {
-            assertThatThrownBy(() ->
-                AvailabilityIntent.create(DRIVER_ID, null, true, false, NOW))
-                .isInstanceOf(NullPointerException.class);
+        @DisplayName("contrato M3 2.0.0: admite conductor conectado sin vehículo activo")
+        void intentCanExistWithoutVehicle() {
+            AvailabilityIntent intent = AvailabilityIntent.create(DRIVER_ID, null, true, false, NOW);
+            assertThat(intent.getVehicleId()).isNull();
+            assertThat(intent.isConnected()).isTrue();
         }
     }
 
@@ -225,6 +225,37 @@ class AvailabilityIntentTest {
                 AvailabilityIntent.create(DRIVER_ID, VEHICLE_ID, true, true, NOW);
 
             assertThat(a).isNotEqualTo(b);
+        }
+    }
+
+    @Nested
+    @DisplayName("ocupación (contrato M3 2.0.0: OCUPADO lo asigna M3)")
+    class OccupancyTests {
+
+        @Test
+        @DisplayName("occupy(): marca ocupado, sube la versión y la disponibilidad efectiva pasa a false")
+        void occupyBumpsVersionAndHidesAvailability() {
+            AvailabilityIntent intent = AvailabilityIntent.create(DRIVER_ID, VEHICLE_ID, true, true, NOW);
+            assertThat(intent.effectiveAvailable()).isTrue();
+            assertThat(intent.occupy(NOW.plusSeconds(5))).isTrue();
+            assertThat(intent.isOccupied()).isTrue();
+            assertThat(intent.isAvailable()).isTrue();
+            assertThat(intent.effectiveAvailable()).isFalse();
+            assertThat(intent.getDesiredVersion()).isEqualTo(2);
+            assertThat(intent.getStatus()).isEqualTo(IntentStatus.PENDING);
+        }
+
+        @Test
+        @DisplayName("occupy() dos veces o release() sin ocupar: no cambia nada")
+        void repeatedTransitionsAreNoOps() {
+            AvailabilityIntent intent = AvailabilityIntent.create(DRIVER_ID, VEHICLE_ID, true, true, NOW);
+            assertThat(intent.release(NOW)).isFalse();
+            intent.occupy(NOW);
+            assertThat(intent.occupy(NOW)).isFalse();
+            assertThat(intent.getDesiredVersion()).isEqualTo(2);
+            assertThat(intent.release(NOW)).isTrue();
+            assertThat(intent.effectiveAvailable()).isTrue();
+            assertThat(intent.getDesiredVersion()).isEqualTo(3);
         }
     }
 }

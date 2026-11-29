@@ -16,6 +16,10 @@ import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.util.HashMap;
@@ -25,6 +29,8 @@ import java.util.UUID;
 
 @RestControllerAdvice
 public class GlobalRestExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalRestExceptionHandler.class);
 
     private static final String CORRELATION_ID_HEADER = "X-Correlation-ID";
 
@@ -322,15 +328,49 @@ public class GlobalRestExceptionHandler {
         return buildResponse(HttpStatus.SERVICE_UNAVAILABLE,problem,resolveCorrelationId(request));
     }
 
+    /**
+     * Ruta inexistente: 404 (antes caía en el manejador genérico y respondía 500, hallazgo H-01).
+     * Lleva también {@code codigo} y {@code mensaje}, el esquema Error del contrato M3 2.0.0.
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ProblemDetail> handleNoResource(NoResourceFoundException ex, HttpServletRequest request) {
+        String correlationId = resolveCorrelationId(request);
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "La ruta indicada no existe.");
+        problem.setTitle("Not Found");
+        problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code", "NOT_FOUND");
+        problem.setProperty("codigo", "NO_ENCONTRADO");
+        problem.setProperty("mensaje", "La ruta indicada no existe.");
+        problem.setProperty("correlationId", correlationId);
+        return buildResponse(HttpStatus.NOT_FOUND, problem, correlationId);
+    }
+
+    /** Método HTTP no soportado en una ruta existente: 405 (antes 500). */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ProblemDetail> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex, HttpServletRequest request) {
+        String correlationId = resolveCorrelationId(request);
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.METHOD_NOT_ALLOWED, "El método HTTP no está permitido en esta ruta.");
+        problem.setTitle("Method Not Allowed");
+        problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code", "METHOD_NOT_ALLOWED");
+        problem.setProperty("codigo", "METODO_NO_PERMITIDO");
+        problem.setProperty("mensaje", "El método HTTP no está permitido en esta ruta.");
+        problem.setProperty("correlationId", correlationId);
+        return buildResponse(HttpStatus.METHOD_NOT_ALLOWED, problem, correlationId);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ProblemDetail> handleGeneralException(Exception ex, HttpServletRequest request) {
         String correlationId = resolveCorrelationId(request);
+        log.error("Error no controlado correlationId={}", correlationId, ex);
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR,
                 "An unexpected internal error occurred");
         problem.setType(URI.create("urn:m3:problem:internal-server-error"));
         problem.setTitle("Internal Server Error");
         problem.setInstance(URI.create(request.getRequestURI()));
         problem.setProperty("code", "INTERNAL_SERVER_ERROR");
+        problem.setProperty("codigo", "ERROR_INTERNO");
+        problem.setProperty("mensaje", "Ocurrió un error interno.");
         problem.setProperty("correlationId", correlationId);
 
         return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, problem, correlationId);

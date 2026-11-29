@@ -1,6 +1,8 @@
 # Documentación y consignas locales del alumno
 tpi_hu_arquitectura/
 docs/docs_astra
+.superpowers
+
 # Artefactos de compilación Maven
 target/
 .vscode/

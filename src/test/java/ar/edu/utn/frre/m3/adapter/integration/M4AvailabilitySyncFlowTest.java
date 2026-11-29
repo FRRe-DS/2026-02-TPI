@@ -64,6 +64,7 @@ class M4AvailabilitySyncFlowTest {
     @Autowired SpringDataVehicleRepository vehicles;
     @Autowired DocumentRepository documents;
     @Autowired DeliverAvailabilityService delivery;
+    @Autowired ar.edu.utn.frre.m3.application.usecase.DriverOccupancyService occupancy;
     @Autowired JdbcTemplate jdbc;
     @Autowired jakarta.persistence.EntityManager entities;
     @MockBean ServiceTokenProvider tokens;
@@ -119,6 +120,23 @@ class M4AvailabilitySyncFlowTest {
         String json = mvc.perform(get(path + "/availability").with(user(subject))).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString();
         return new ObjectMapper().readTree(json).get("status").asText();
+    }
+
+    /** M5 1.5.3: M5 no le avisa a M4 la aceptación; M3 manda estado-operativo con available=false. */
+    @Test
+    void acceptedTripMakesM4ReceiveAvailableFalse() throws Exception {
+        anaRequests(true, true);
+        workerRuns();
+        assertTrue(M4.state(driver).get("available").asBoolean());
+
+        occupancy.occupy(driver, "corr-ocupada");
+        entities.flush();
+        workerRuns();
+
+        assertTrue(M4.state(driver).get("connected").asBoolean());
+        assertFalse(M4.state(driver).get("available").asBoolean(), "M4 tiene que dejar de ofrecerla");
+        mvc.perform(get("/api/v1/conductores/" + driver + "/estado").with(user(subject)))
+            .andExpect(jsonPath("$.estado").value("OCUPADO"));
     }
 
     @Test

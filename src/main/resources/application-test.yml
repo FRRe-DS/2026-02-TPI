@@ -34,6 +34,9 @@ m3:
   integration:
     worker-enabled: false
     m6-sync-enabled: false
+  # Control periódico de aptitud (T7): en las pruebas se invoca a mano.
+  dispatchability:
+    enabled: false
 
 location-simulator:
   enabled: false

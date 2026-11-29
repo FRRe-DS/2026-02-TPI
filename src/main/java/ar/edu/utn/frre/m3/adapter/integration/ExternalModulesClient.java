@@ -27,7 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 @Component
 public class ExternalModulesClient implements M4AvailabilityPort, M4LocationPort, M5OfferPort,
-        M6TripLifecyclePort, TripContextPort {
+        M6TripLifecyclePort, TripContextPort, ar.edu.utn.frre.m3.application.solicitud.M5OfferResponsePort {
     /** Código de problema con el que M4 (Grupo 03) informa que ese event_id ya es su estado vigente. */
     static final String M4_DUPLICATE_EVENT_CODE = "CONFLICTO_EVENTO_ID";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -35,17 +35,27 @@ public class ExternalModulesClient implements M4AvailabilityPort, M4LocationPort
     /** Scope que exige M5 Grupo 04 para aceptar la respuesta del conductor (requerirScope("m5:offers:respond")). */
     static final String DEFAULT_M5_TOKEN_SCOPE = "m5:offers:respond";
     private final String m4TokenScope, m5TokenScope, m6TokenScope;
+    /** Contrato M3 2.0.0: si M5 no confirma la aceptación en 2 s, M3 responde 502 M5_NO_DISPONIBLE. */
+    static final long DEFAULT_M5_RESPONSE_TIMEOUT_MS = 2000;
+    private final RestClient m5Client;
     @org.springframework.beans.factory.annotation.Autowired
     public ExternalModulesClient(ServiceTokenProvider tokens,@Value("${m3.integration.m4-base-url:http://localhost:4004}") String m4,
             @Value("${m3.integration.m5-base-url:http://localhost:5005}") String m5,
             @Value("${m3.integration.m6-base-url:http://localhost:6006}") String m6,
             @Value("${m3.integration.m4-token-scope:}") String m4TokenScope,
             @Value("${m3.integration.m5-token-scope:"+DEFAULT_M5_TOKEN_SCOPE+"}") String m5TokenScope,
-            @Value("${m3.integration.m6-token-scope:}") String m6TokenScope) {
+            @Value("${m3.integration.m6-token-scope:}") String m6TokenScope,
+            @Value("${m3.integration.m5-response-timeout-ms:2000}") long m5ResponseTimeoutMs) {
         this.tokens=tokens;this.m4=m4;this.m5=m5;this.m6=m6;
         this.m4TokenScope=m4TokenScope;this.m5TokenScope=m5TokenScope;this.m6TokenScope=m6TokenScope;
         var factory=new JdkClientHttpRequestFactory(java.net.http.HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
         factory.setReadTimeout(Duration.ofSeconds(5));client=RestClient.builder().requestFactory(factory).build();
+        var m5Factory=new JdkClientHttpRequestFactory(java.net.http.HttpClient.newBuilder().connectTimeout(Duration.ofMillis(m5ResponseTimeoutMs)).build());
+        m5Factory.setReadTimeout(Duration.ofMillis(m5ResponseTimeoutMs));m5Client=RestClient.builder().requestFactory(m5Factory).build();
+    }
+    public ExternalModulesClient(ServiceTokenProvider tokens, String m4, String m5, String m6, String m4TokenScope,
+            String m5TokenScope, String m6TokenScope) {
+        this(tokens, m4, m5, m6, m4TokenScope, m5TokenScope, m6TokenScope, DEFAULT_M5_RESPONSE_TIMEOUT_MS);
     }
     public ExternalModulesClient(ServiceTokenProvider tokens, String m4, String m5, String m6, String m4TokenScope) {
         this(tokens, m4, m5, m6, m4TokenScope, DEFAULT_M5_TOKEN_SCOPE, "");
@@ -136,7 +146,37 @@ public class ExternalModulesClient implements M4AvailabilityPort, M4LocationPort
         }
     }
     /**
-     * Respuesta del conductor a M5 Grupo 04 v1.5.0: {@code POST /api/v1/offers/{offerId}/driver-response}
+     * Confirma la aceptación del conductor con M5 Grupo 04 v1.5.3: {@code POST /api/v1/ofertas/{oferta_id}/responder}
+     * con {@code {solicitud_id, oferta_id, conductor_id, respuesta: "aceptado"}} y el token de servicio de M3.
+     * El rechazo no se manda: M3 2.0.0 lo guarda sin consultar a M5 y M5 confirmó que le alcanza con el vencimiento.
+     * <ul>
+     *   <li>200 → confirmada.</li>
+     *   <li>404, 409, 410 → M5 no valida la aceptación ({@code OfferNotValidatedException}).</li>
+     *   <li>Otro código, error de red o más de {@code m5-response-timeout-ms} → {@code IntegrationUnavailableException}.</li>
+     * </ul>
+     */
+    @Override
+    public void confirmAcceptance(UUID ofertaId, UUID solicitudId, UUID conductorId) {
+        var body=new java.util.LinkedHashMap<String,Object>();
+        body.put("solicitud_id",solicitudId);body.put("oferta_id",ofertaId);body.put("conductor_id",conductorId);body.put("respuesta","aceptado");
+        try {
+            String token=tokens.token(m5TokenScope);
+            m5Client.post().uri(m5+"/api/v1/ofertas/{ofertaId}/responder",ofertaId)
+                .headers(h->{if(token!=null)h.setBearerAuth(token);})
+                .contentType(MediaType.APPLICATION_JSON).body(body).retrieve().toBodilessEntity();
+        } catch (RestClientResponseException ex) {
+            int status=ex.getStatusCode().value();
+            if(status==404) throw new ar.edu.utn.frre.m3.application.solicitud.OfferNotValidatedException("M5 no reconoce esa oferta.");
+            if(status==409) throw new ar.edu.utn.frre.m3.application.solicitud.OfferNotValidatedException("la solicitud ya no está disponible en M5.");
+            if(status==410) throw new ar.edu.utn.frre.m3.application.solicitud.OfferNotValidatedException("la oferta ya no está vigente en M5.");
+            throw new IntegrationUnavailableException("M5 no pudo confirmar la aceptación.");
+        } catch (RestClientException ex) {
+            throw new IntegrationUnavailableException("M5 no respondió a tiempo al confirmar la aceptación.");
+        }
+    }
+
+    /**
+     * Respuesta del conductor a M5 Grupo 04 v1.5.0 (flujo viejo, obsoleto): {@code POST /api/v1/offers/{offerId}/driver-response}
      * con {@code {driverId, decision}} e {@code Idempotency-Key} estable (la misma en cada reintento).
      * 404, 409 y 410 significan que la oferta ya no admite respuesta → {@link OfferUnavailableException}.
      * 503 (M5 asignó pero no pudo crear el viaje en M6), otros errores o falla de red → reintentable.

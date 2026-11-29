@@ -63,6 +63,20 @@ public class ApplicationUseCaseConfig {
     }
     // ─── Shared infrastructure ───────────────────────────────────────────────
 
+    /** Contrato M3 2.0.0: OCUPADO guardado en la intención y avisado a M4 por la cola de salida. */
+    @Bean
+    public ar.edu.utn.frre.m3.application.usecase.DriverOccupancyService driverOccupancyService(DriverRepository drivers,
+            AvailabilityIntentRepository intents, OutboxRepository outbox, AuditLogRepository audit, UnitOfWork transactions, Clock clock) {
+        return new ar.edu.utn.frre.m3.application.usecase.DriverOccupancyService(drivers, intents, outbox, audit, transactions, clock);
+    }
+
+    /** Hallazgo A1: si un conductor DISPONIBLE pierde la habilitación, pasa a CONECTADO y M4 se entera. */
+    @Bean
+    public ar.edu.utn.frre.m3.application.usecase.DispatchabilityMonitorService dispatchabilityMonitorService(DriverRepository drivers,
+            VehicleRepository vehicles, AvailabilityIntentRepository intents, OutboxRepository outbox, UnitOfWork transactions, Clock clock) {
+        return new ar.edu.utn.frre.m3.application.usecase.DispatchabilityMonitorService(drivers, vehicles, intents, outbox, transactions, clock);
+    }
+
     @Bean
     public Clock systemClock() {
         return Clock.systemUTC();

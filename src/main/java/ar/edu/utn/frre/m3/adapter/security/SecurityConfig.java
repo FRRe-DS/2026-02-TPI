@@ -114,6 +114,11 @@ public class SecurityConfig {
     }
     private void writeProblem(jakarta.servlet.http.HttpServletResponse response,int status) throws java.io.IOException {
         response.setStatus(status);response.setContentType("application/problem+json");
-        response.getWriter().write("{\"type\":\"about:blank\",\"status\":"+status+",\"title\":\""+(status==401?"Unauthorized":"Forbidden")+"\"}");
+        // codigo y mensaje: esquema Error del contrato M3 2.0.0 (NO_AUTENTICADO / ACCESO_PROHIBIDO).
+        String codigo=status==401?"NO_AUTENTICADO":"ACCESO_PROHIBIDO";
+        String mensaje=status==401?"Token ausente o inválido.":"No tenés permiso para esta operación.";
+        response.setCharacterEncoding("UTF-8");
+        response.getWriter().write("{\"type\":\"about:blank\",\"status\":"+status+",\"title\":\""+(status==401?"Unauthorized":"Forbidden")
+            +"\",\"codigo\":\""+codigo+"\",\"mensaje\":\""+mensaje+"\"}");
     }
 }
