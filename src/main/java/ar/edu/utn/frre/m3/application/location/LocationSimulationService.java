@@ -44,11 +44,19 @@ public class LocationSimulationService {
     private final M4LocationPort m4;
     private final Clock clock;
     private final double maxStepMeters;
+    private final ar.edu.utn.frre.m3.application.port.DriverLocationRepository locationStore;
     private final Map<UUID, LocationSnapshot> positions = new ConcurrentHashMap<>();
     private final Set<UUID> occupiedDrivers = ConcurrentHashMap.newKeySet();
 
     public LocationSimulationService(AvailabilityIntentRepository intents, DriverRepository drivers,
             VehicleRepository vehicles, M4LocationPort m4, Clock clock, double maxStepMeters) {
+        this(intents, drivers, vehicles, m4, clock, maxStepMeters, NO_STORE);
+    }
+
+    /** Con {@code locationStore}, cada punto se guarda en la base y se relee al arrancar (contrato M3 2.0.0). */
+    public LocationSimulationService(AvailabilityIntentRepository intents, DriverRepository drivers,
+            VehicleRepository vehicles, M4LocationPort m4, Clock clock, double maxStepMeters,
+            ar.edu.utn.frre.m3.application.port.DriverLocationRepository locationStore) {
         if (!Double.isFinite(maxStepMeters) || maxStepMeters <= 0 || maxStepMeters > 500) {
             throw new IllegalArgumentException("maxStepMeters must be between 0 and 500");
         }
@@ -58,6 +66,7 @@ public class LocationSimulationService {
         this.m4 = m4;
         this.clock = clock;
         this.maxStepMeters = maxStepMeters;
+        this.locationStore = java.util.Objects.requireNonNull(locationStore);
     }
 
     /** Advances and sends exactly one point for each currently connected driver. */
@@ -71,6 +80,7 @@ public class LocationSimulationService {
                     GeoPosition position = currentPosition == null ? initialPosition(driverId) : nextPosition(currentPosition);
                     return new LocationSnapshot(driverId, position.latitude(), position.longitude(), now(), false);
                 });
+                store(next);
                 publish(intent, next);
                 markM4Synced(intent.getDriverId());
             } catch (RuntimeException ex) {
@@ -88,6 +98,7 @@ public class LocationSimulationService {
         occupiedDrivers.remove(driverId);
         LocationSnapshot snapshot = new LocationSnapshot(driverId, destination.latitude(), destination.longitude(), now(), false);
         positions.put(driverId, snapshot);
+        store(snapshot);
         AvailabilityIntent intent = intents.findByDriverId(driverId).orElse(null);
         log.info("[LOCATION-SIM] M6 completed trip reposition driver={} lat={} lng={}",
                 driverId, destination.latitude(), destination.longitude());
@@ -112,12 +123,39 @@ public class LocationSimulationService {
     }
 
     public GeoPosition currentPosition(UUID driverId) {
-        LocationSnapshot snapshot = positions.get(driverId);
+        LocationSnapshot snapshot = currentLocation(driverId);
         return snapshot == null ? null : new GeoPosition(snapshot.latitude(), snapshot.longitude());
     }
 
+    /** Última ubicación: la del simulador en memoria o, si M3 se reinició, la guardada en la base. */
     public LocationSnapshot currentLocation(UUID driverId) {
+        LocationSnapshot cached = positions.get(driverId);
+        if (cached != null) return cached;
+        return locationStore.find(driverId).map(stored -> positions.computeIfAbsent(driverId, id -> new LocationSnapshot(id,
+                stored.latitude(), stored.longitude(), OffsetDateTime.ofInstant(stored.recordedAt(), ARGENTINA), false))).orElse(null);
+    }
+
+    /**
+     * Ubicación informada por el conductor ({@code PATCH /conductores/{id}/estado} con latitud y longitud).
+     * Se guarda con la hora del servidor y se le manda a M4; si M4 falla, la ubicación queda guardada igual.
+     */
+    public LocationSnapshot recordReportedLocation(UUID driverId, double latitude, double longitude) {
+        Driver driver = drivers.findById(driverId).orElseThrow(() -> DriverNotFoundException.forId(driverId));
+        LocationSnapshot snapshot = new LocationSnapshot(driverId, latitude, longitude, now(), false);
+        positions.put(driverId, snapshot);
+        store(snapshot);
+        try {
+            publish(driver, intents.findByDriverId(driverId).orElse(null), snapshot);
+            markM4Synced(driverId);
+        } catch (RuntimeException ex) {
+            log.warn("[LOCATION] driver={} ubicación guardada, pero no se pudo enviar a M4", driverId);
+        }
         return positions.get(driverId);
+    }
+
+    private void store(LocationSnapshot snapshot) {
+        locationStore.save(new DriverLocation(snapshot.driverId(), snapshot.latitude(), snapshot.longitude(),
+                snapshot.recordedAt().toInstant()));
     }
 
     /** True mientras el conductor tiene un viaje asignado o en curso (estado en memoria, se pierde al reiniciar). */
@@ -137,6 +175,7 @@ public class LocationSimulationService {
                 GeoPosition initial = initialPosition(id);
                 return new LocationSnapshot(id, initial.latitude(), initial.longitude(), now(), false);
             });
+            store(snapshot);
             publish(intent, snapshot);
             markM4Synced(driverId);
         } catch (RuntimeException ex) {
@@ -166,12 +205,12 @@ public class LocationSimulationService {
     }
 
     private void publish(Driver driver, AvailabilityIntent intent, LocationSnapshot snapshot) {
-        Vehicle vehicle = intent == null ? null : vehicles.findById(intent.getVehicleId()).orElse(null);
+        Vehicle vehicle = intent == null || intent.getVehicleId() == null ? null : vehicles.findById(intent.getVehicleId()).orElse(null);
         boolean enabled = driver.getQualificationStatus() != null
                 && driver.getQualificationStatus().isApproved()
                 && vehicle != null && "APPROVED".equals(vehicle.getQualificationStatus());
         boolean connected = intent != null && intent.isConnected();
-        boolean available = connected && intent.isAvailable() && enabled && !occupiedDrivers.contains(driver.getId());
+        boolean available = connected && intent.effectiveAvailable() && enabled && !occupiedDrivers.contains(driver.getId());
         LocationUpdate update = new LocationUpdate(driver.getId(), vehicle == null ? null : vehicle.getId(), enabled,
                 vehicle == null ? null : vehicle.getVehicleType(), connected, available,
                 snapshot.latitude(), snapshot.longitude(), snapshot.recordedAt());
@@ -189,6 +228,13 @@ public class LocationSimulationService {
     private OffsetDateTime now() {
         return OffsetDateTime.ofInstant(clock.instant(), ARGENTINA);
     }
+
+    /** Sin base (pruebas y configuraciones viejas): la ubicación vive sólo en memoria, como antes. */
+    private static final ar.edu.utn.frre.m3.application.port.DriverLocationRepository NO_STORE =
+            new ar.edu.utn.frre.m3.application.port.DriverLocationRepository() {
+                public java.util.Optional<DriverLocation> find(UUID driverId) { return java.util.Optional.empty(); }
+                public void save(DriverLocation location) { }
+            };
 
     public record LocationSnapshot(UUID driverId, double latitude, double longitude,
             OffsetDateTime recordedAt, boolean m4Synced) {}

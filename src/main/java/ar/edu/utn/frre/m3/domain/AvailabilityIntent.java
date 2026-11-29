@@ -26,6 +26,8 @@ public class AvailabilityIntent {
 
     private boolean connected;
     private boolean available;
+    /** OCUPADO del contrato M3 2.0.0: lo asigna M3 al confirmarse la aceptación de una solicitud. */
+    private boolean occupied;
 
     private IntentStatus status;
     private long desiredVersion;
@@ -54,10 +56,32 @@ public class AvailabilityIntent {
             Instant createdAt,
             Instant updatedAt,
             Instant syncedAt) {
+        this(id, driverId, vehicleId, connected, available, status, desiredVersion, appliedVersion,
+                createdAt, updatedAt, syncedAt, false);
+    }
+
+    /**
+     * Full constructor including the occupied flag (contrato M3 2.0.0). {@code vehicleId} may be null:
+     * the contract allows a connected driver without an active vehicle.
+     */
+    public AvailabilityIntent(
+            UUID id,
+            UUID driverId,
+            UUID vehicleId,
+            boolean connected,
+            boolean available,
+            IntentStatus status,
+            long desiredVersion,
+            Long appliedVersion,
+            Instant createdAt,
+            Instant updatedAt,
+            Instant syncedAt,
+            boolean occupied) {
 
         this.id = Objects.requireNonNull(id, "id cannot be null");
         this.driverId = Objects.requireNonNull(driverId, "driverId cannot be null");
-        this.vehicleId = Objects.requireNonNull(vehicleId, "vehicleId cannot be null");
+        this.vehicleId = vehicleId;
+        this.occupied = occupied;
 
         // Rule 3: connected=false → available must be false
         validateConnectedAvailable(connected, available);
@@ -124,7 +148,7 @@ public class AvailabilityIntent {
      */
     public void update(UUID vehicleId, boolean connected, boolean available, Instant now) {
         validateConnectedAvailable(connected, available);
-        this.vehicleId = Objects.requireNonNull(vehicleId, "vehicleId cannot be null");
+        this.vehicleId = vehicleId;
         this.connected = connected;
         this.available = available;
         this.status = IntentStatus.PENDING;
@@ -185,6 +209,35 @@ public class AvailabilityIntent {
     public UUID getVehicleId() { return vehicleId; }
     public boolean isConnected() { return connected; }
     public boolean isAvailable() { return available; }
+    public boolean isOccupied() { return occupied; }
+
+    /** Disponibilidad que se le informa a M4: la pedida por el conductor, salvo que esté OCUPADO. */
+    public boolean effectiveAvailable() { return available && !occupied; }
+
+    /**
+     * Marca al conductor OCUPADO (aceptación confirmada por M5). Sube {@code desiredVersion} para que la cola de
+     * salida lleve el cambio a M4. Devuelve {@code false} si ya estaba ocupado (no cambia nada).
+     */
+    public boolean occupy(Instant now) {
+        if (occupied) return false;
+        occupied = true;
+        touch(now);
+        return true;
+    }
+
+    /** Quita la ocupación. Devuelve {@code false} si no estaba ocupado (no cambia nada). */
+    public boolean release(Instant now) {
+        if (!occupied) return false;
+        occupied = false;
+        touch(now);
+        return true;
+    }
+
+    private void touch(Instant now) {
+        this.status = IntentStatus.PENDING;
+        this.desiredVersion = this.desiredVersion + 1;
+        this.updatedAt = Objects.requireNonNull(now, "now cannot be null");
+    }
     public IntentStatus getStatus() { return status; }
     public long getDesiredVersion() { return desiredVersion; }
     public Long getAppliedVersion() { return appliedVersion; }

@@ -109,11 +109,22 @@ class DriverOperationalStatusServiceTest {
         assertEquals(DriverOperationalState.CONNECTED, service.status(driverId).state());
     }
 
-    @Test @DisplayName("Venció el seguro (vigente hasta ahora mismo): baja a CONECTADO")
-    void expiredDocumentDowngradesToConnected() {
+    @Test @DisplayName("Contrato M3 2.0.0: con el seguro vencido sigue DISPONIBLE (sólo cuentan las habilitaciones)")
+    void expiredInsuranceNoLongerDowngradesToConnected() {
+        // Antes (T7) bajaba a CONECTADO. Juli decidió el 29/11 atenerse al contrato: DISPONIBLE exige sólo
+        // habilitación APROBADA y vehículo activo APROBADA, no documentos vigentes.
         anaRequested(true, true);
         documentsValidUntil(NOW);
-        assertEquals(DriverOperationalState.CONNECTED, service.status(driverId).state());
+        assertEquals(DriverOperationalState.AVAILABLE, service.status(driverId).state());
+    }
+
+    @Test @DisplayName("La ocupación guardada en la intención informa OCUPADO aunque el simulador no la tenga")
+    void occupiedFlagIsReadFromTheIntent() {
+        var intent = new AvailabilityIntent(UUID.randomUUID(), driverId, vehicleId, true, true, IntentStatus.APPLIED,
+                2, 2L, NOW.minusSeconds(600), NOW.minusSeconds(30), NOW.minusSeconds(29));
+        intent.occupy(NOW.minusSeconds(10));
+        when(intents.findByDriverId(driverId)).thenReturn(Optional.of(intent));
+        assertEquals(DriverOperationalState.BUSY, service.status(driverId).state());
     }
 
     @Test @DisplayName("Con viaje en curso: OCUPADO, aunque haya pedido disponible")

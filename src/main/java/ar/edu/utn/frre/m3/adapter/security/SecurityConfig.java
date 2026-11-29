@@ -39,7 +39,8 @@ public class SecurityConfig {
         }
         NimbusJwtDecoder decoder=NimbusJwtDecoder.withJwkSetUri(jwks).build();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer),jwt->{
-            boolean valid=jwt.getAudience().contains(audience) && jwt.getSubject()!=null && !jwt.getSubject().isBlank()
+            // Sin claim "aud", getAudience() es null: se rechaza con 401 en vez de romper con 500.
+            boolean valid=jwt.getAudience()!=null && jwt.getAudience().contains(audience) && jwt.getSubject()!=null && !jwt.getSubject().isBlank()
                     && jwt.getExpiresAt()!=null && !"ID".equalsIgnoreCase(jwt.getClaimAsString("typ"));
             return valid?OAuth2TokenValidatorResult.success():OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token","Audiencia o tipo de token inválido",null));
         }));return decoder;
@@ -66,6 +67,9 @@ public class SecurityConfig {
             @org.springframework.beans.factory.annotation.Value("${m3.security.service-read-roles:"+DriverAuthorizationFilter.DEFAULT_SERVICE_READ_ROLES+"}") String serviceReadRoles,
             @org.springframework.beans.factory.annotation.Value("${m3.security.m5-offer-roles:"+DriverAuthorizationFilter.DEFAULT_M5_OFFER_ROLES+"}") String m5OfferRoles) throws Exception {
         JwtAuthenticationConverter converter=new JwtAuthenticationConverter();converter.setJwtGrantedAuthoritiesConverter(jwt->authorities(jwt.getClaims(),audience));
+        // CSRF desactivado sólo en /api/**: la API es STATELESS y se autentica con Bearer JWT
+        // (oauth2ResourceServer), sin cookies de sesión, así que no hay credencial que el navegador
+        // envíe sola. La cadena web (/ui, Order 2) usa sesión y mantiene CSRF activo.
         http.securityMatcher("/api/**").csrf(AbstractHttpConfigurer::disable)
             .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a->{if(mode.enabled())a.anyRequest().permitAll();else a
@@ -114,6 +118,11 @@ public class SecurityConfig {
     }
     private void writeProblem(jakarta.servlet.http.HttpServletResponse response,int status) throws java.io.IOException {
         response.setStatus(status);response.setContentType("application/problem+json");
-        response.getWriter().write("{\"type\":\"about:blank\",\"status\":"+status+",\"title\":\""+(status==401?"Unauthorized":"Forbidden")+"\"}");
+        // codigo y mensaje: esquema Error del contrato M3 2.0.0 (NO_AUTENTICADO / ACCESO_PROHIBIDO).
+        String codigo=status==401?"NO_AUTENTICADO":"ACCESO_PROHIBIDO";
+        String mensaje=status==401?"Token ausente o inválido.":"No tenés permiso para esta operación.";
+        response.setCharacterEncoding("UTF-8");
+        response.getWriter().write("{\"type\":\"about:blank\",\"status\":"+status+",\"title\":\""+(status==401?"Unauthorized":"Forbidden")
+            +"\",\"codigo\":\""+codigo+"\",\"mensaje\":\""+mensaje+"\"}");
     }
 }

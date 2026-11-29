@@ -26,7 +26,7 @@ public class AvailabilityIntentJpaEntity {
     @Column(name = "driver_id", nullable = false, updatable = false)
     private UUID driverId;
 
-    @Column(name = "vehicle_id", nullable = false)
+    @Column(name = "vehicle_id")
     private UUID vehicleId;
 
     @Column(name = "connected", nullable = false)
@@ -34,6 +34,9 @@ public class AvailabilityIntentJpaEntity {
 
     @Column(name = "available", nullable = false)
     private boolean available;
+
+    @Column(name = "occupied", nullable = false)
+    private boolean occupied;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
@@ -63,6 +66,15 @@ public class AvailabilityIntentJpaEntity {
             boolean connected, boolean available,
             IntentStatus status, long desiredVersion, Long appliedVersion,
             Instant createdAt, Instant updatedAt, Instant syncedAt) {
+        this(id, driverId, vehicleId, connected, available, status, desiredVersion, appliedVersion, createdAt, updatedAt, syncedAt, false);
+    }
+
+    public AvailabilityIntentJpaEntity(
+            UUID id, UUID driverId, UUID vehicleId,
+            boolean connected, boolean available,
+            IntentStatus status, long desiredVersion, Long appliedVersion,
+            Instant createdAt, Instant updatedAt, Instant syncedAt, boolean occupied) {
+        this.occupied = occupied;
         this.id = id;
         this.driverId = driverId;
         this.vehicleId = vehicleId;
@@ -78,6 +90,7 @@ public class AvailabilityIntentJpaEntity {
 
     // ─── Getters ─────────────────────────────────────────────────────────────
     public UUID getId() { return id; }
+    public boolean isOccupied() { return occupied; }
     public UUID getDriverId() { return driverId; }
     public UUID getVehicleId() { return vehicleId; }
     public boolean isConnected() { return connected; }

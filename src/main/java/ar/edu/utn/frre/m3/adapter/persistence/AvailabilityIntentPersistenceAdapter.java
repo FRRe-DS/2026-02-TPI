@@ -99,7 +99,7 @@ public class AvailabilityIntentPersistenceAdapter
                 e.getId(), e.getDriverId(), e.getVehicleId(),
                 e.isConnected(), e.isAvailable(),
                 e.getStatus(), e.getDesiredVersion(), e.getAppliedVersion(),
-                e.getCreatedAt(), e.getUpdatedAt(), e.getSyncedAt());
+                e.getCreatedAt(), e.getUpdatedAt(), e.getSyncedAt(), e.isOccupied());
     }
 
     private AvailabilityIntentJpaEntity toJpa(AvailabilityIntent d) {
@@ -107,20 +107,22 @@ public class AvailabilityIntentPersistenceAdapter
                 d.getId(), d.getDriverId(), d.getVehicleId(),
                 d.isConnected(), d.isAvailable(),
                 d.getStatus(), d.getDesiredVersion(), d.getAppliedVersion(),
-                d.getCreatedAt(), d.getUpdatedAt(), d.getSyncedAt());
+                d.getCreatedAt(), d.getUpdatedAt(), d.getSyncedAt(), d.isOccupied());
     }
 
     private String buildM4Payload(AvailabilityIntent intent, String correlationId,UUID commandId) {
-        Map<String, Object> body = Map.of(
-                "commandId", commandId.toString(),
-                "driverId", intent.getDriverId().toString(),
-                "vehicleId", intent.getVehicleId().toString(),
-                "connected", intent.isConnected(),
-                "available", intent.isAvailable(),
-                "desiredVersion", intent.getDesiredVersion(),
-                // Instante de la intención: M4 lo recibe como timestamp_evento para descartar estados viejos.
-                "requestedAt", intent.getUpdatedAt().toString(),
-                "correlationId", correlationId != null ? correlationId : "");
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("commandId", commandId.toString());
+        body.put("driverId", intent.getDriverId().toString());
+        // Contrato M3 2.0.0: el conductor puede estar conectado sin vehículo activo.
+        body.put("vehicleId", intent.getVehicleId() == null ? "" : intent.getVehicleId().toString());
+        body.put("connected", intent.isConnected());
+        // Disponibilidad efectiva: un conductor OCUPADO no está disponible para M4 aunque lo haya pedido.
+        body.put("available", intent.effectiveAvailable());
+        body.put("desiredVersion", intent.getDesiredVersion());
+        // Instante de la intención: M4 lo recibe como timestamp_evento para descartar estados viejos.
+        body.put("requestedAt", intent.getUpdatedAt().toString());
+        body.put("correlationId", correlationId != null ? correlationId : "");
         try {
             return objectMapper.writeValueAsString(body);
         } catch (JsonProcessingException ex) {

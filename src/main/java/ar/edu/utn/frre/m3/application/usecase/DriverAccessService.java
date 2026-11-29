@@ -15,11 +15,20 @@ public class DriverAccessService {
     public Driver driver(UUID id) {
         String subject=actor();
         Driver d=drivers.findById(id).orElseThrow(() -> new DriverNotFoundException(id));
-        if (!operator() && !d.isOwnedBy(subject)) throw new DriverAccessDeniedException("No tenés permiso para acceder a este conductor.");
+        if (!operator() && !isSelf(d,subject)) throw new DriverAccessDeniedException("No tenés permiso para acceder a este conductor.");
         return d;
     }
     public void own(UUID id) {
         Driver d=driver(id);
-        if(!d.isOwnedBy(actor())) throw new DriverAccessDeniedException("La operación corresponde al propio conductor.");
+        if(!isSelf(d,actor())) throw new DriverAccessDeniedException("La operación corresponde al propio conductor.");
+    }
+    /**
+     * Contrato M3 2.0.0: el token del rol conductor trae el claim {@code id_conductor}. Si viene, decide sólo él;
+     * si no viene, se usa el sujeto del token ({@code identity_subject}), como antes.
+     */
+    private boolean isSelf(Driver d,String subject) {
+        var claimed=principal.claim("id_conductor");
+        if(claimed.isPresent()) return d.getId().toString().equalsIgnoreCase(claimed.get().trim());
+        return d.isOwnedBy(subject);
     }
 }

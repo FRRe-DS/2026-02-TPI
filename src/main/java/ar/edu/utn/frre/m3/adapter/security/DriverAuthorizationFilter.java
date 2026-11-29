@@ -15,6 +15,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class DriverAuthorizationFilter extends OncePerRequestFilter {
     private final DriverAccessService access; private final CurrentPrincipalPort principal; private final DevelopmentMode mode;
     private final Set<String> serviceReadRoles, m5OfferRoles;
+    private final ContractAccessRules contractRules;
     private static final Pattern DRIVER=Pattern.compile("^/(?:api/v1|ui)/(?:operator/)?drivers/([0-9a-fA-F-]{36})(?:/.*)?$");
     /** Lecturas del contrato M3 2.0.0 que hace M4: estado, ubicación y vehículo de un conductor. */
     private static final Pattern CONTRACT_READ=Pattern.compile("^/api/v1/conductores/([0-9a-fA-F-]{36})/(?:estado|ubicacion|vehiculos/[0-9a-fA-F-]{36})$");
@@ -29,6 +30,7 @@ public class DriverAuthorizationFilter extends OncePerRequestFilter {
     public DriverAuthorizationFilter(DriverAccessService access,CurrentPrincipalPort principal,DevelopmentMode mode,String serviceReadRoles,String m5OfferRoles) {
         this.access=access;this.principal=principal;this.mode=mode;
         this.serviceReadRoles=csv(serviceReadRoles);this.m5OfferRoles=csv(m5OfferRoles);
+        this.contractRules=new ContractAccessRules(principal,access,this.serviceReadRoles,mode.enabled(),this.m5OfferRoles);
     }
     static Set<String> csv(String value) {
         return Arrays.stream(value==null?new String[0]:value.split(",")).map(String::trim).filter(r->!r.isEmpty()).collect(Collectors.toUnmodifiableSet());
@@ -39,7 +41,9 @@ public class DriverAuthorizationFilter extends OncePerRequestFilter {
         // Development-only fixtures may intentionally exercise legacy controllers without an identity.
         if(mode.enabled() && !principal.isAuthenticated()) { chain.doFilter(request,response);return; }
         try {
-            if(path.startsWith("/api/v1/integration/")) {
+            if(contractRules.authorize(request)) {
+                // Operación del contrato M3 2.0.0: la autorizó ContractAccessRules.
+            } else if(path.startsWith("/api/v1/integration/")) {
                 String scope;
                 if(path.endsWith("/m6/trips/completed")) scope="SCOPE_m6:trip:completed:write";
                 else if(path.endsWith("/m5/offers")) scope="SCOPE_m5:offers:write";
@@ -50,8 +54,6 @@ public class DriverAuthorizationFilter extends OncePerRequestFilter {
                 boolean serviceRole=path.endsWith("/m5/offers") ? m5OfferRoles.stream().anyMatch(principal::hasRole)
                         : !path.endsWith("/m6/trips/completed") && serviceReadRoles.stream().anyMatch(principal::hasRole);
                 if(!principal.hasRole(scope) && !serviceRole && !access.operator()) throw new DriverAccessDeniedException("Scope de integración insuficiente.");
-            } else if(CONTRACT_READ.matcher(path).matches() && "GET".equals(request.getMethod()) && serviceReadRoles.stream().anyMatch(principal::hasRole)) {
-                // Identidad de servicio (M4/M5/M6): puede leer el estado de cualquier conductor; el 404 lo decide el controlador.
             } else {
                 if(!mode.enabled() && !(principal.hasRole("DRIVER") || principal.hasRole("CONDUCTOR") || access.operator()))
                     throw new DriverAccessDeniedException("La operación requiere un rol humano autorizado.");
