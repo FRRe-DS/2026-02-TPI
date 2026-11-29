@@ -380,10 +380,14 @@ public class GlobalRestExceptionHandler {
         Object attr = request.getAttribute(CORRELATION_ID_HEADER);
         if (attr instanceof String s && !s.isBlank()) return s;
         String header = request.getHeader(CORRELATION_ID_HEADER);
-        if (header != null && !header.isBlank()) return header;
+        if (header != null && !header.isBlank()) return sanitizeForLog(header);
         String generated = UUID.randomUUID().toString();
         request.setAttribute(CORRELATION_ID_HEADER, generated);
         return generated;
+    }
+
+    private String sanitizeForLog(String value) {
+        return value.replace('\r', '_').replace('\n', '_');
     }
 
     private ResponseEntity<ProblemDetail> buildResponse(HttpStatus status, ProblemDetail problem, String correlationId) {
