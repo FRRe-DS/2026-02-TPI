@@ -50,7 +50,7 @@ services:
       M5_RESPONSE_TIMEOUT_MS: ${M5_RESPONSE_TIMEOUT_MS:-2000}
       M3_M5_OFFER_ROLES: ${M3_M5_OFFER_ROLES:-SERVICIO,solicitud-be}
       M6_TOKEN_SCOPE: ${M6_TOKEN_SCOPE:-}
-      M6_SYNC_ENABLED: ${M6_SYNC_ENABLED:-true}
+      M6_SYNC_ENABLED: ${M6_SYNC_ENABLED:-false}
     depends_on:
       postgres:
         condition: service_healthy

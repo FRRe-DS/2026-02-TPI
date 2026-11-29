@@ -29,6 +29,11 @@ public class ContractAccessRules {
     private static final Pattern OFFER_BATCH = Pattern.compile("^/api/v1/solicitudes/ofertas/lotes$");
     /** Respuesta del conductor a una oferta: el dueño lo verifica el caso de uso. */
     private static final Pattern OFFER_ANSWER = Pattern.compile("^/api/v1/solicitudes/" + UUID_RE + "$");
+    /** Calificación al conductor: la registra M6 con su identidad de servicio. */
+    private static final Pattern DRIVER_RATING = Pattern.compile("^/api/v1/conductores/" + UUID_RE + "/calificaciones$");
+    /** Directorio: GET /conductores (operador o servicio) y GET /conductores/{id} (también el propio conductor). */
+    private static final Pattern DRIVER_LIST = Pattern.compile("^/api/v1/conductores/?$");
+    private static final Pattern DRIVER_ONE = Pattern.compile("^/api/v1/conductores/" + UUID_RE + "$");
     private static final Pattern DRIVER_READ = Pattern.compile("^/api/v1/conductores/" + UUID_RE + "/(?:estado|ubicacion|vehiculos/[0-9a-fA-F-]{36})$");
 
     private final CurrentPrincipalPort principal;
@@ -61,6 +66,18 @@ public class ContractAccessRules {
     public boolean authorize(HttpServletRequest request) {
         String path = request.getRequestURI();
         String method = request.getMethod();
+        if ("GET".equals(method) && DRIVER_LIST.matcher(path).matches()) {
+            if (isService() || developmentMode) return true;
+            if (!access.operator()) throw new DriverAccessDeniedException("Sólo un operador o un servicio puede listar conductores.");
+            return true;
+        }
+        Matcher one = DRIVER_ONE.matcher(path);
+        if ("GET".equals(method) && one.matches()) {
+            if (isService()) return true;
+            requireHuman();
+            access.driver(UUID.fromString(one.group(1)));
+            return true;
+        }
         Matcher read = DRIVER_READ.matcher(path);
         if (read.matches() && "GET".equals(method)) {
             if (isService()) return true;
@@ -81,6 +98,10 @@ public class ContractAccessRules {
         }
         if ("POST".equals(method) && OFFER_ANSWER.matcher(path).matches()) {
             requireHuman();
+            return true;
+        }
+        if ("POST".equals(method) && DRIVER_RATING.matcher(path).matches()) {
+            if (!developmentMode && !isService()) throw new DriverAccessDeniedException("Las calificaciones las registra M6.");
             return true;
         }
         Matcher state = DRIVER_STATE.matcher(path);

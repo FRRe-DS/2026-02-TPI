@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.RestController;
 /** Receives an offer already dispatched by M5; M3 does not perform dispatch. */
 @RestController
 @RequestMapping("/api/v1/integration/m5/offers")
+/** @deprecated Ningún contrato de la cátedra la usa: M5 1.5.3 entrega ofertas en POST /api/v1/solicitudes/ofertas/lotes (acuerdo del 29/11) y el contrato M3 2.0.0 en POST /api/v1/conductores/{id}/solicitudes. */
+@Deprecated
 public class M5DriverOfferController {
     private final DriverTripWorkflowService workflow;
 
