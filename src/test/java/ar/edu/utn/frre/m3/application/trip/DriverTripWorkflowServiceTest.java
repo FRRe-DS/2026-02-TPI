@@ -237,4 +237,131 @@ class DriverTripWorkflowServiceTest {
         assertEquals(1, workflow.offersFor(driverId).size());
         assertNull(workflow.currentTrip(driverId));
     }
+
+    // ── T9 · Guardas de ofertas y viajes que JaCoCo marcaba sin cubrir ─────────────────────────
+
+    private DriverOffer offerExpiringIn(long seconds, String request) {
+        return new DriverOffer(UUID.randomUUID(), driverId, request, "Origen", "Destino", "AUTO",
+                OffsetDateTime.ofInstant(instant.plusSeconds(seconds), ZoneOffset.UTC), DriverOffer.OfferStatus.PENDING, null);
+    }
+
+    @Test
+    void m5ReusingAnOfferIdWithDifferentDataIsRejectedAndTheOriginalIsKept() {
+        workflow.receiveOffer(offer);
+        DriverOffer tampered = new DriverOffer(offerId, driverId, "request-12", "Origen", "OTRO destino", "AUTO",
+                offer.expiresAt(), DriverOffer.OfferStatus.PENDING, null);
+
+        assertThrows(DomainValidationException.class, () -> workflow.receiveOffer(tampered));
+        assertEquals("Destino", workflow.offersFor(driverId).get(0).destinationAddress());
+    }
+
+    @Test
+    void anaPausedOrDisconnectedDoesNotReceiveOffers() {
+        when(availability.findByDriverId(driverId)).thenReturn(Optional.of(
+                AvailabilityIntent.create(driverId, vehicleId, true, false, instant)));
+        assertThrows(DomainValidationException.class, () -> workflow.receiveOffer(offer));
+
+        when(availability.findByDriverId(driverId)).thenReturn(Optional.empty());
+        assertThrows(DomainValidationException.class, () -> workflow.receiveOffer(offer));
+        assertTrue(workflow.offersFor(driverId).isEmpty());
+    }
+
+    @Test
+    void expiredOrUndatedOffersFromM5AreRejected() {
+        assertThrows(DomainValidationException.class, () -> workflow.receiveOffer(offerExpiringIn(0, "vence-ahora")));
+        DriverOffer undated = new DriverOffer(UUID.randomUUID(), driverId, "r", "O", "D", "AUTO", null,
+                DriverOffer.OfferStatus.PENDING, null);
+        assertThrows(DomainValidationException.class, () -> workflow.receiveOffer(undated));
+    }
+
+    @Test
+    void anaWithATripAssignedDoesNotReceiveMoreOffers() {
+        anaAcceptsTrip42();
+        assertThrows(DomainValidationException.class, () -> workflow.receiveOffer(offerExpiringIn(60, "otra")));
+    }
+
+    @Test
+    void pendingOffersAreListedPerDriverSoonestToExpireFirst() {
+        DriverOffer later = offerExpiringIn(300, "later");
+        DriverOffer sooner = offerExpiringIn(30, "sooner");
+        workflow.receiveOffer(later);
+        workflow.receiveOffer(sooner);
+
+        assertEquals(java.util.List.of(sooner, later), workflow.offersFor(driverId));
+        assertTrue(workflow.offersFor(UUID.randomUUID()).isEmpty());
+    }
+
+    @Test
+    void acceptingASecondOfferWhileTheFirstTripIsActiveIsRejectedWithoutCallingM5() {
+        DriverOffer second = offerExpiringIn(90, "request-13");
+        workflow.receiveOffer(offer);
+        workflow.receiveOffer(second);
+        when(m5.respondToOffer(offerId, driverId, "ACCEPTED")).thenReturn(new OfferDecisionReceipt("ACCEPTED", "trip-42"));
+        workflow.respond(driverId, offerId, "ACCEPTED");
+
+        assertThrows(DomainValidationException.class, () -> workflow.respond(driverId, second.offerId(), "ACCEPTED"));
+        verify(m5, never()).respondToOffer(eq(second.offerId()), any(), any());
+    }
+
+    @Test
+    void anOfferCanBeAnsweredOnlyOnceAndOnlyWithAcceptedOrRejected() {
+        workflow.receiveOffer(offer);
+        assertThrows(IllegalArgumentException.class, () -> workflow.respond(driverId, offerId, "MAYBE"));
+
+        when(m5.respondToOffer(offerId, driverId, "REJECTED")).thenReturn(new OfferDecisionReceipt("REJECTED", null));
+        workflow.respond(driverId, offerId, "REJECTED");
+        assertThrows(DomainValidationException.class, () -> workflow.respond(driverId, offerId, "ACCEPTED"));
+        assertThrows(DomainValidationException.class, () -> workflow.respond(driverId, UUID.randomUUID(), "ACCEPTED"));
+        verify(m5, times(1)).respondToOffer(any(), any(), any());
+    }
+
+    @Test
+    void m5AnswersThatDoNotConfirmTheDecisionKeepTheOfferPendingAndAnaFree() {
+        workflow.receiveOffer(offer);
+        when(m5.respondToOffer(offerId, driverId, "ACCEPTED")).thenReturn(null,
+                new OfferDecisionReceipt("REJECTED", null),
+                new OfferDecisionReceipt("ACCEPTED", " "));
+
+        for (int attempt = 0; attempt < 3; attempt++) {
+            assertThrows(IntegrationUnavailableException.class, () -> workflow.respond(driverId, offerId, "ACCEPTED"));
+        }
+        assertEquals(DriverOffer.OfferStatus.PENDING, workflow.offersFor(driverId).get(0).status());
+        assertNull(workflow.currentTrip(driverId));
+        verify(locations, never()).setOccupied(any(), anyBoolean());
+    }
+
+    @Test
+    void tripStepsMustFollowAssignedThenInProgress() {
+        anaAcceptsTrip42();
+        assertThrows(DomainValidationException.class, () -> workflow.requestCompletion(driverId, "trip-42"));
+        assertThrows(DomainValidationException.class, () -> workflow.start(driverId, "trip-otro"));
+
+        workflow.start(driverId, "trip-42");
+        assertThrows(DomainValidationException.class, () -> workflow.start(driverId, "trip-42"));
+        verify(m6, times(1)).startTrip("trip-42", driverId);
+        verify(m6, never()).requestTripCompletion(any(), any());
+    }
+
+    @Test
+    void m6CompletionIsValidatedAndAConflictingResendIsRejected() {
+        GeoPosition destination = new GeoPosition(-27.4698, -58.8306);
+        anaAcceptsTrip42();
+        assertThrows(DomainValidationException.class,
+                () -> workflow.completedByM6("trip-42", driverId, destination, null, null), "todavía no empezó");
+        assertThrows(IllegalArgumentException.class, () -> workflow.completedByM6("trip-42", driverId, destination, 0, null));
+        assertThrows(IllegalArgumentException.class, () -> workflow.completedByM6("trip-42", driverId, destination, 6, null));
+
+        workflow.start(driverId, "trip-42");
+        OffsetDateTime end = OffsetDateTime.parse("2026-11-01T19:45:00-03:00");
+        DriverTrip done = workflow.completedByM6("trip-42", driverId, destination, null, end);
+        assertEquals(end, done.completedAt());
+        assertEquals(0, workflow.ratingSummary(driverId).count(), "sin puntuación de M6 no se inventa un promedio");
+
+        assertSame(done, workflow.completedByM6("trip-42", driverId, destination, null, null), "reenvío sin fecha: idempotente");
+        assertThrows(DomainValidationException.class,
+                () -> workflow.completedByM6("trip-42", driverId, new GeoPosition(-27.0, -58.0), null, end));
+        assertThrows(DomainValidationException.class, () -> workflow.completedByM6("trip-42", driverId, destination, 4, end));
+        assertThrows(DomainValidationException.class,
+                () -> workflow.completedByM6("trip-42", driverId, destination, null, end.plusMinutes(1)));
+    }
 }

@@ -117,6 +117,75 @@ class LocationSimulationServiceTest {
         assertTrue(sent.getAllValues().get(sent.getAllValues().size() - 1).available());
     }
 
+    // ── T9 · Ocupación y fallas de M4 (ramas que JaCoCo marcaba sin cubrir) ───────────────────
+
+    @Test
+    void cancelledTripFreesAnaWithoutRepositioningAndTheNextPointIsAvailableAgain() {
+        when(intents.findByDriverId(driverId)).thenReturn(Optional.of(connectedIntent));
+        when(intents.findConnected()).thenReturn(List.of(connectedIntent));
+        simulation.setOccupied(driverId, true);
+        assertTrue(simulation.isOccupied(driverId));
+        clearInvocations(m4);
+
+        simulation.setOccupied(driverId, false);
+        assertFalse(simulation.isOccupied(driverId));
+        verifyNoInteractions(m4); // liberar no publica: el próximo tick informa la posición
+        simulation.publishConnectedLocations();
+
+        var sent = org.mockito.ArgumentCaptor.forClass(LocationUpdate.class);
+        verify(m4).sendLocation(sent.capture());
+        assertTrue(sent.getValue().available());
+    }
+
+    @Test
+    void busyButDisconnectedDriverIsMarkedOccupiedWithoutSendingAPoint() {
+        when(intents.findByDriverId(driverId)).thenReturn(Optional.of(
+                AvailabilityIntent.create(driverId, vehicleId, false, false, NOW)));
+        simulation.setOccupied(driverId, true);
+        assertTrue(simulation.isOccupied(driverId));
+
+        UUID unknown = UUID.randomUUID();
+        when(intents.findByDriverId(unknown)).thenReturn(Optional.empty());
+        simulation.setOccupied(unknown, true);
+        verifyNoInteractions(m4);
+    }
+
+    @Test
+    void m4OutageNeverBreaksTheTripFlowOrTheSimulationTick() {
+        when(intents.findByDriverId(driverId)).thenReturn(Optional.of(connectedIntent));
+        when(intents.findConnected()).thenReturn(List.of(connectedIntent));
+        doThrow(new IllegalStateException("M4 caído")).when(m4).sendLocation(any());
+
+        assertDoesNotThrow(() -> simulation.setOccupied(driverId, true));
+        assertTrue(simulation.isOccupied(driverId), "aunque M4 no se entere, M3 la sigue informando OCUPADO");
+        assertDoesNotThrow(() -> simulation.publishConnectedLocations());
+    }
+
+    @Test
+    void suspendedVehicleIsReportedNotEnabledAndNotAvailable() {
+        Vehicle suspended = approvedVehicle();
+        when(suspended.getQualificationStatus()).thenReturn("SUSPENDED");
+        when(vehicles.findById(vehicleId)).thenReturn(Optional.of(suspended));
+        when(intents.findConnected()).thenReturn(List.of(connectedIntent));
+
+        simulation.publishConnectedLocations();
+
+        var sent = org.mockito.ArgumentCaptor.forClass(LocationUpdate.class);
+        verify(m4).sendLocation(sent.capture());
+        assertFalse(sent.getValue().enabled());
+        assertTrue(sent.getValue().connected());
+        assertFalse(sent.getValue().available());
+    }
+
+    @Test
+    void stepSizeMustBePositiveFiniteAndAtMost500Meters() {
+        for (double step : new double[]{0, -1, 501, Double.NaN, Double.POSITIVE_INFINITY}) {
+            assertThrows(IllegalArgumentException.class, () -> new LocationSimulationService(intents, drivers, vehicles, m4,
+                    Clock.fixed(NOW, ZoneOffset.UTC), step), "step=" + step);
+        }
+        assertDoesNotThrow(() -> new LocationSimulationService(intents, drivers, vehicles, m4, Clock.fixed(NOW, ZoneOffset.UTC), 500));
+    }
+
     private Driver approvedDriver() {
         Driver driver = mock(Driver.class);
         when(driver.getId()).thenReturn(driverId);

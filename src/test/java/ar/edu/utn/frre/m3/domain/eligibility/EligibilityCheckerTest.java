@@ -14,7 +14,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-public class EligibilityCheckerTest {
+class EligibilityCheckerTest {
 
     private final EligibilityChecker checker = new EligibilityChecker();
     private final Instant NOW = Instant.now();
