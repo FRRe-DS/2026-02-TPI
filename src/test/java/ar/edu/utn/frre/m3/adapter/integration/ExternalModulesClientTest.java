@@ -190,6 +190,44 @@ class ExternalModulesClientTest {
         assertThrows(IntegrationUnavailableException.class,()->client.respondToOffer(offer,driver,"ACCEPTED"));
         assertEquals(1,keys.stream().distinct().count(),"la misma Idempotency-Key en cada reintento");
     }
+    // ── T8 · Confirmación de la aceptación con M5 1.5.3 (POST /ofertas/{oferta_id}/responder) ──
+    @Test void confirmAcceptanceUsesM5Route153() throws Exception {
+        UUID oferta=UUID.randomUUID(),solicitud=UUID.randomUUID(),driver=UUID.randomUUID();
+        body.set("{\"repetida\":false}");
+        client.confirmAcceptance(oferta,solicitud,driver);
+        assertEquals("POST",method.get());
+        assertEquals("/api/v1/ofertas/"+oferta+"/responder",path.get());
+        var sent=new com.fasterxml.jackson.databind.ObjectMapper().readTree(requestBody.get());
+        assertEquals(solicitud.toString(),sent.get("solicitud_id").asText());
+        assertEquals(oferta.toString(),sent.get("oferta_id").asText());
+        assertEquals(driver.toString(),sent.get("conductor_id").asText());
+        assertEquals("aceptado",sent.get("respuesta").asText());
+        assertEquals("Bearer technical-test-token",auth.getLast());
+    }
+    @Test void m5NotFoundConflictOrGoneMeanNotValidatedAndOtherErrorsAreAnOutage() {
+        for(int status:new int[]{404,409,410}) {
+            m4Problem(status,"x");
+            assertThrows(ar.edu.utn.frre.m3.application.solicitud.OfferNotValidatedException.class,
+                ()->client.confirmAcceptance(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID()),"HTTP "+status);
+        }
+        for(int status:new int[]{400,503}) {
+            m4Problem(status,"x");
+            assertThrows(IntegrationUnavailableException.class,()->client.confirmAcceptance(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID()),"HTTP "+status);
+        }
+    }
+    @Test void confirmAcceptanceGivesUpAfterTheTimeout() throws Exception {
+        var slow=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        slow.createContext("/api/v1",e->{try{Thread.sleep(800);}catch(InterruptedException ignored){} try{e.sendResponseHeaders(200,-1);}catch(java.io.IOException closed){} e.close();});
+        slow.start();
+        try {
+            var tokens=mock(ServiceTokenProvider.class);
+            String base="http://127.0.0.1:"+slow.getAddress().getPort();
+            var quick=new ExternalModulesClient(tokens,base,base,base,"","m5:offers:respond","",200);
+            long start=System.nanoTime();
+            assertThrows(IntegrationUnavailableException.class,()->quick.confirmAcceptance(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID()));
+            assertTrue((System.nanoTime()-start)/1_000_000<700,"corta al llegar al límite, no espera la respuesta lenta");
+        } finally { slow.stop(0); }
+    }
     @Test void requestsTheScopeM5RequiresAndNoScopeForM6ByDefault() {
         var tokens=mock(ServiceTokenProvider.class);when(tokens.token(anyString())).thenReturn("t");
         String base="http://127.0.0.1:"+server.getAddress().getPort();

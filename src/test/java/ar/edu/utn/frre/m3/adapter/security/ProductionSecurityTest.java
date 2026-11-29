@@ -116,6 +116,63 @@ class ProductionSecurityTest {
         mvc.perform(post("/api/v1/integration/m5/offers").header("Authorization","Bearer "+m4).contentType("application/json").content("{}"))
             .andExpect(status().isForbidden());
     }
+    String conductorToken(String sub,String idConductor) throws Exception {
+        var claims=new JWTClaimsSet.Builder().issuer(ISSUER).subject(sub).audience("m3-service").issueTime(Date.from(Instant.now()))
+            .expirationTime(Date.from(Instant.now().plusSeconds(300))).claim("scope","").claim("typ","Bearer")
+            .claim("realm_access",Map.of("roles",List.of("conductor"))).claim("id_conductor",idConductor).build();
+        var jwt=new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(KEY.getKeyID()).build(),claims);jwt.sign(new RSASSASigner(KEY));return jwt.serialize();
+    }
+    /** Contrato M3 2.0.0: 401 y 403 llevan el esquema Error {codigo, mensaje}. */
+    @Test void unauthenticatedContractCallHasCodigoNoAutenticado() throws Exception {
+        mvc.perform(get("/api/v1/conductores/"+driver+"/estado")).andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.codigo").value("NO_AUTENTICADO")).andExpect(jsonPath("$.mensaje").isString());
+    }
+    /** Contrato M3 2.0.0: el rol conductor se identifica con el claim id_conductor; otro conductor recibe 403. */
+    @Test void driverClaimIdConductorMustMatchThePath() throws Exception {
+        String estado="/api/v1/conductores/"+driver+"/estado";
+        mvc.perform(get(estado).header("Authorization","Bearer "+conductorToken("cualquier-sub",driver.toString())))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.id_conductor").value(driver.toString()));
+        mvc.perform(get(estado).header("Authorization","Bearer "+conductorToken("owner",UUID.randomUUID().toString())))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.codigo").value("ACCESO_PROHIBIDO"));
+    }
+    /** PATCH /estado: sólo el propio conductor o un operador; una identidad de servicio no. */
+    @Test void serviceIdentityCannotPatchState() throws Exception {
+        String m4=token("service-account-grupo-03","m3-service","","ubicacion-be",Instant.now().plusSeconds(300),KEY);
+        mvc.perform(patch("/api/v1/conductores/"+driver+"/estado").header("Authorization","Bearer "+m4)
+                .contentType("application/json").content("{\"estado\":\"CONECTADO\"}"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.codigo").value("ACCESO_PROHIBIDO"));
+    }
+    @Test void otherDriverCannotPatchStateButOwnerCan() throws Exception {
+        mvc.perform(patch("/api/v1/conductores/"+driver+"/estado").header("Authorization","Bearer "+token("stranger","DRIVER"))
+                .contentType("application/json").content("{\"estado\":\"CONECTADO\"}"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.codigo").value("ACCESO_PROHIBIDO"));
+        mvc.perform(patch("/api/v1/conductores/"+driver+"/estado").header("Authorization","Bearer "+token("owner","DRIVER"))
+                .contentType("application/json").content("{\"estado\":\"CONECTADO\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("CONECTADO"));
+    }
+    /** Ofertas: sólo M5 (servicio) las entrega; un conductor no. Responder es del conductor; un servicio no. */
+    @Test void onlyServiceCanDeliverOffers() throws Exception {
+        String conductor=token("owner","DRIVER");
+        mvc.perform(post("/api/v1/conductores/"+driver+"/solicitudes").header("Authorization","Bearer "+conductor).contentType("application/json").content("{}"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.codigo").value("ACCESO_PROHIBIDO"));
+        mvc.perform(post("/api/v1/solicitudes/ofertas/lotes").header("Authorization","Bearer "+conductor).contentType("application/json").content("{}"))
+            .andExpect(status().isForbidden());
+        String m4=token("service-account-grupo-03","m3-service","","ubicacion-be",Instant.now().plusSeconds(300),KEY);
+        mvc.perform(post("/api/v1/solicitudes/ofertas/lotes").header("Authorization","Bearer "+m4).contentType("application/json").content("{}"))
+            .andExpect(status().isForbidden());
+        String m5=token("service-account-grupo-04","m3-service","","solicitud-be",Instant.now().plusSeconds(300),KEY);
+        mvc.perform(post("/api/v1/solicitudes/ofertas/lotes").header("Authorization","Bearer "+m5).contentType("application/json").content("{}"))
+            .andExpect(status().isBadRequest());
+    }
+    @Test void serviceCannotAnswerOrListOffers() throws Exception {
+        String m5=token("service-account-grupo-04","m3-service","","solicitud-be",Instant.now().plusSeconds(300),KEY);
+        mvc.perform(post("/api/v1/solicitudes/"+UUID.randomUUID()).header("Authorization","Bearer "+m5).contentType("application/json")
+                .content("{\"respuesta\":\"ACEPTADO\",\"hora_rta\":\"2026-11-29T15:00:00Z\"}"))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/conductores/"+driver+"/solicitudes").header("Authorization","Bearer "+m5)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/conductores/"+driver+"/solicitudes").header("Authorization","Bearer "+token("owner","DRIVER"))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/conductores/"+driver+"/solicitudes").header("Authorization","Bearer "+token("stranger","DRIVER"))).andExpect(status().isForbidden());
+    }
     @Test void acceptsM1TopLevelRolesClaim() throws Exception {
         mvc.perform(get(path).header("Authorization","Bearer "+tokenWithM1RolesClaim("owner","DRIVER"))).andExpect(status().isOk());
     }

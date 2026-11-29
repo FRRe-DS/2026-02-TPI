@@ -22,4 +22,11 @@ public interface CurrentPrincipalPort {
      * Comprueba si hay un usuario autenticado activo en el contexto.
      */
     boolean isAuthenticated();
+
+    /**
+     * Valor de un claim del token (por ejemplo {@code id_conductor} del contrato M3 2.0.0), si existe.
+     */
+    default Optional<String> claim(String name) {
+        return Optional.empty();
+    }
 }

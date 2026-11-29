@@ -1,14 +1,15 @@
 package ar.edu.utn.frre.m3.adapter.rest;
 
 import ar.edu.utn.frre.m3.application.usecase.DriverOperationalStatusService;
+import ar.edu.utn.frre.m3.application.usecase.UpdateDriverStateCommand;
+import ar.edu.utn.frre.m3.application.usecase.UpdateDriverStateService;
+import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.servlet.http.HttpServletRequest;
 import ar.edu.utn.frre.m3.domain.Document;
 import ar.edu.utn.frre.m3.domain.DocumentType;
 import ar.edu.utn.frre.m3.domain.DriverOperationalState;
 import ar.edu.utn.frre.m3.domain.Vehicle;
-import ar.edu.utn.frre.m3.domain.exception.VehicleNotFoundException;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import jakarta.servlet.http.HttpServletRequest;
-import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -19,13 +20,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -40,8 +39,8 @@ import org.springframework.web.bind.annotation.RestController;
  * corresponde vive en {@link DriverOperationalStatusService}. Quién puede leer lo decide
  * {@code DriverAuthorizationFilter}: el propio conductor, un operador o una identidad de servicio.
  *
- * <p>Errores: {@code application/problem+json} (RFC 9457, AGENTS.md) con los miembros adicionales
- * {@code codigo} y {@code mensaje} que define el esquema {@code Error} del contrato.
+ * <p>Errores: los traduce {@code ContractExceptionHandler} a {@code application/problem+json} (RFC 9457, AGENTS.md)
+ * con los miembros {@code codigo} y {@code mensaje} que define el esquema {@code Error} del contrato.
  */
 @RestController
 @RequestMapping("/api/v1/conductores/{idConductor}")
@@ -56,10 +55,12 @@ public class DriverStateContractController {
             DriverOperationalState.AVAILABLE, "DISPONIBLE", DriverOperationalState.BUSY, "OCUPADO");
 
     private final DriverOperationalStatusService queries;
+    private final UpdateDriverStateService updates;
     private final Clock clock;
 
-    public DriverStateContractController(DriverOperationalStatusService queries, Clock clock) {
+    public DriverStateContractController(DriverOperationalStatusService queries, UpdateDriverStateService updates, Clock clock) {
         this.queries = queries;
+        this.updates = updates;
         this.clock = clock;
     }
 
@@ -68,6 +69,40 @@ public class DriverStateContractController {
         var status = queries.status(idConductor);
         return ResponseEntity.ok().eTag(String.valueOf(status.driverVersion()))
                 .body(new EstadoConductor(status.driverId(), STATE.get(status.state()), status.activeVehicleId(), utc(status.updatedAt())));
+    }
+
+    /**
+     * Contrato M3 2.0.0 · {@code PATCH /conductores/{id_conductor}/estado}. Se lee como JSON libre para distinguir
+     * {@code "id_vehiculo_activo": null} (quitar el vehículo) de no mandar el campo (conservarlo).
+     */
+    @PatchMapping("/estado")
+    public ResponseEntity<EstadoConductor> actualizarEstado(@PathVariable UUID idConductor, @RequestBody JsonNode body,
+            HttpServletRequest request) {
+        if (body == null || !body.isObject() || body.isEmpty())
+            throw new IllegalArgumentException("Indicá al menos un campo: estado, id_vehiculo_activo o la ubicación.");
+        String estado = null;
+        if (body.has("estado")) {
+            if (!body.get("estado").isTextual()) throw new IllegalArgumentException("estado debe ser un texto.");
+            estado = body.get("estado").asText();
+        }
+        boolean vehicleProvided = body.has("id_vehiculo_activo");
+        UUID vehicleId = null;
+        if (vehicleProvided && !body.get("id_vehiculo_activo").isNull()) {
+            if (!body.get("id_vehiculo_activo").isTextual()) throw new IllegalArgumentException("id_vehiculo_activo debe ser un UUID.");
+            vehicleId = UUID.fromString(body.get("id_vehiculo_activo").asText());
+        }
+        Double latitud = number(body, "latitud"), longitud = number(body, "longitud");
+        Object actor = request.getAttribute("m3.actor");
+        var status = updates.execute(new UpdateDriverStateCommand(idConductor, estado, vehicleProvided, vehicleId, latitud, longitud,
+                actor == null ? "conductor" : actor.toString(), request.getHeader("X-Correlation-ID")));
+        return ResponseEntity.ok().eTag(String.valueOf(status.driverVersion()))
+                .body(new EstadoConductor(status.driverId(), STATE.get(status.state()), status.activeVehicleId(), utc(status.updatedAt())));
+    }
+
+    private static Double number(JsonNode body, String field) {
+        if (!body.has(field) || body.get(field).isNull()) return null;
+        if (!body.get(field).isNumber()) throw new IllegalArgumentException(field + " debe ser un número.");
+        return body.get(field).asDouble();
     }
 
     @GetMapping("/ubicacion")
@@ -107,19 +142,6 @@ public class DriverStateContractController {
 
     private static String utc(Instant instant) {
         return instant.truncatedTo(ChronoUnit.MILLIS).toString();
-    }
-
-    @ExceptionHandler({ar.edu.utn.frre.m3.application.exception.DriverNotFoundException.class,
-            ar.edu.utn.frre.m3.domain.exception.DriverNotFoundException.class, VehicleNotFoundException.class})
-    public ResponseEntity<ProblemDetail> notFound(RuntimeException ex, HttpServletRequest request) {
-        String message = ex instanceof VehicleNotFoundException
-                ? "El vehículo indicado no existe para ese conductor." : "El conductor indicado no existe.";
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, message);
-        problem.setTitle("No encontrado");
-        problem.setInstance(URI.create(request.getRequestURI()));
-        problem.setProperty("codigo", "NO_ENCONTRADO");
-        problem.setProperty("mensaje", message);
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problem);
     }
 
     public record EstadoConductor(@JsonProperty("id_conductor") UUID idConductor, String estado,

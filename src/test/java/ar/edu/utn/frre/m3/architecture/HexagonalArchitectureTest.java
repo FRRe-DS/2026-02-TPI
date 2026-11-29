@@ -15,7 +15,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
  * 2. La capa de Aplicación no depende de adaptadores concretos (Persistencia, REST, Web).
  */
 @AnalyzeClasses(packages = "ar.edu.utn.frre.m3", importOptions = {ImportOption.DoNotIncludeTests.class})
-public class HexagonalArchitectureTest {
+class HexagonalArchitectureTest {
 
     @ArchTest
     public static final ArchRule domainMustNotDependOnFrameworksOrAdapters =

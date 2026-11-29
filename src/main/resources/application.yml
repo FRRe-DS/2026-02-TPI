@@ -108,6 +108,8 @@ m3:
     m4-token-scope: ${M4_TOKEN_SCOPE:}
     # M5 Grupo 04 exige este scope en el token de M3 para aceptar la respuesta del conductor.
     m5-token-scope: ${M5_TOKEN_SCOPE:m5:offers:respond}
+    # Contrato M3 2.0.0: si M5 no confirma la aceptación en este tiempo, M3 responde 502 M5_NO_DISPONIBLE.
+    m5-response-timeout-ms: ${M5_RESPONSE_TIMEOUT_MS:2000}
     # M6 (grupos 05 y 12) autoriza por rol de servicio (SYSTEM/SERVICIO), no por scope.
     m6-token-scope: ${M6_TOKEN_SCOPE:}
     # Consulta periódica de viajes activos en M6 para detectar fin o cancelación.

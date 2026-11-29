@@ -12,7 +12,6 @@ import ar.edu.utn.frre.m3.domain.DocumentType;
 import ar.edu.utn.frre.m3.domain.Driver;
 import ar.edu.utn.frre.m3.domain.DriverOperationalState;
 import ar.edu.utn.frre.m3.domain.Vehicle;
-import ar.edu.utn.frre.m3.domain.exception.DomainValidationException;
 import ar.edu.utn.frre.m3.domain.exception.VehicleNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
@@ -25,10 +24,10 @@ import java.util.UUID;
  * Consultas de sólo lectura que M4 hace a M3 para validar candidatos (contrato M3 2.0.0):
  * estado operativo, última ubicación y vehículo del conductor.
  *
- * <p>No modifica datos. {@code DISPONIBLE} se informa sólo si en este momento se cumplen las mismas
- * condiciones que exige {@link RequestAvailabilityService} para conectarse: conductor aprobado,
- * vehículo propio aprobado y licencia, seguro y cédula actuales, aprobados y vigentes. Si alguna dejó
- * de cumplirse después de conectarse (por ejemplo venció el seguro), se informa {@code CONECTADO}.
+ * <p>No modifica datos. {@code DISPONIBLE} se informa sólo si en este momento se cumple la regla del contrato
+ * M3 2.0.0 ({@link DispatchQualification}): conductor aprobado y vehículo activo aprobado. Si dejó de cumplirse
+ * después de conectarse (por ejemplo suspendieron el auto), se informa {@code CONECTADO}. {@code OCUPADO} sale de
+ * la intención guardada ({@code occupied}).
  */
 public class DriverOperationalStatusService {
 
@@ -84,24 +83,16 @@ public class DriverOperationalStatusService {
 
     private DriverOperationalState stateOf(Driver driver, AvailabilityIntent intent) {
         if (!intent.isConnected()) return DriverOperationalState.OFFLINE;
-        if (locations.isOccupied(driver.getId())) return DriverOperationalState.BUSY;
+        // OCUPADO guardado en la intención; el Set del simulador sólo lo usa el flujo viejo (obsoleto).
+        if (intent.isOccupied() || locations.isOccupied(driver.getId())) return DriverOperationalState.BUSY;
         if (intent.isAvailable() && qualifiedToDispatch(driver, intent.getVehicleId())) return DriverOperationalState.AVAILABLE;
         return DriverOperationalState.CONNECTED;
     }
 
+    /** Regla del contrato M3 2.0.0 para DISPONIBLE: conductor y vehículo activo aprobados (decisión de Juli, 29/11). */
     private boolean qualifiedToDispatch(Driver driver, UUID vehicleId) {
-        if (!driver.isOperable()) return false;
-        Vehicle vehicle = vehicles.findByIdAndDriverId(vehicleId, driver.getId()).orElse(null);
-        if (vehicle == null || !"APPROVED".equals(vehicle.getQualificationStatus())) return false;
-        Instant now = clock.instant();
-        try {
-            QualificationService.requireValid(documents.findCurrentLicenseByDriverId(driver.getId()).orElse(null), now, "licencia");
-            QualificationService.requireValid(documents.findCurrentByVehicleIdAndType(vehicleId, DocumentType.INSURANCE).orElse(null), now, "seguro");
-            QualificationService.requireValid(documents.findCurrentByVehicleIdAndType(vehicleId, DocumentType.VEHICLE_REGISTRATION).orElse(null), now, "cédula");
-            return true;
-        } catch (DomainValidationException notCurrent) {
-            return false;
-        }
+        Vehicle vehicle = vehicleId == null ? null : vehicles.findByIdAndDriverId(vehicleId, driver.getId()).orElse(null);
+        return DispatchQualification.isDispatchable(driver, vehicle);
     }
 
     private Driver requireDriver(UUID driverId) {
