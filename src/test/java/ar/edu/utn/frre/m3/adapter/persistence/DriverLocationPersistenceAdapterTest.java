@@ -1,5 +1,7 @@
 package ar.edu.utn.frre.m3.adapter.persistence;
 
+import ar.edu.utn.frre.m3.adapter.persistence.entity.DriverJpaEntity;
+import ar.edu.utn.frre.m3.adapter.persistence.repository.SpringDataDriverRepository;
 import ar.edu.utn.frre.m3.application.location.DriverLocation;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -20,10 +22,13 @@ class DriverLocationPersistenceAdapterTest {
 
     @Autowired DriverLocationPersistenceAdapter locations;
     @Autowired JdbcTemplate jdbc;
+    @Autowired SpringDataDriverRepository drivers;
 
     @Test
     void saveTwiceKeepsOneRowWithTheLatestPoint() {
+        // El conductor tiene que existir: en PostgreSQL driver_locations tiene clave foránea a drivers (V8).
         UUID ana = UUID.randomUUID();
+        drivers.saveAndFlush(new DriverJpaEntity(ana, "ana-" + ana, "Ana", "APPROVED", 1L, Instant.now(), Instant.now()));
         Instant first = Instant.parse("2026-11-29T15:00:00Z"), second = first.plus(5, ChronoUnit.SECONDS);
         locations.save(new DriverLocation(ana, -27.45, -58.98, first));
         locations.save(new DriverLocation(ana, -27.46, -58.97, second));
