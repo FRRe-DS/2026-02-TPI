@@ -168,3 +168,16 @@ M3_PG_TEST_URL=jdbc:postgresql://127.0.0.1:55433/postgres bash mvnw verify
 V4 sólo agrega las tablas de disponibilidad y los índices compatibles con las
 tablas compartidas de V1. No usar `flyway repair` ni borrar datos para ocultar
 una incompatibilidad de migraciones.
+
+## 6. Entorno desplegado en Azure
+
+Instancia pública desplegada en **Azure Container Apps** (gestionada con Terraform en `infra/terraform/`):
+
+| Servicio / Endpoint | URL |
+| --- | --- |
+| **M3 (UI y API REST)** | https://ca-m3drivers-prod-app.mangoflower-c024b588.northcentralus.azurecontainerapps.io |
+| **Health check (readiness)** | https://ca-m3drivers-prod-app.mangoflower-c024b588.northcentralus.azurecontainerapps.io/health/ready |
+| **Keycloak (Consola M1)** | https://ca-m3drivers-prod-keycloak.mangoflower-c024b588.northcentralus.azurecontainerapps.io |
+| **OIDC Issuer (`ds-2025-realm`)** | https://ca-m3drivers-prod-keycloak.mangoflower-c024b588.northcentralus.azurecontainerapps.io/realms/ds-2025-realm |
+
+Para más detalles sobre el aprovisionamiento y despliegue continuo, ver `infra/terraform/README.md`.

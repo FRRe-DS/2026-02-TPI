@@ -1,0 +1,88 @@
+name: Deploy · M3 a Azure Container Apps
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Tag de imagen Docker a publicar (por defecto: commit SHA)"
+        required: false
+        default: ""
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-azure-m3
+  cancel-in-progress: false
+
+jobs:
+  test-build-and-deploy:
+    name: Validar, construir imagen y desplegar en Azure
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
+          cache: maven
+
+      - name: Ejecutar pruebas automatizadas
+        run: |
+          chmod +x mvnw
+          ./mvnw verify -B
+
+      - name: Iniciar sesión en Azure (OIDC)
+        uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5 # v2.3.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Iniciar sesión en Azure Container Registry
+        run: az acr login --name "${{ vars.AZURE_ACR_NAME }}"
+
+      - name: Construir y publicar imagen Docker en ACR
+        env:
+          ACR_LOGIN_SERVER: ${{ vars.AZURE_ACR_LOGIN_SERVER }}
+          IMAGE_NAME: ${{ vars.AZURE_M3_IMAGE_NAME || 'm3-drivers-vehicles' }}
+          IMAGE_TAG: ${{ inputs.image_tag || github.sha }}
+        run: |
+          docker build \
+            -t "${ACR_LOGIN_SERVER}/${IMAGE_NAME}:${IMAGE_TAG}" \
+            -t "${ACR_LOGIN_SERVER}/${IMAGE_NAME}:latest" \
+            .
+          docker push "${ACR_LOGIN_SERVER}/${IMAGE_NAME}:${IMAGE_TAG}"
+          docker push "${ACR_LOGIN_SERVER}/${IMAGE_NAME}:latest"
+
+      - name: Actualizar Azure Container App de M3
+        env:
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          CONTAINER_APP_NAME: ${{ vars.AZURE_M3_APP_NAME }}
+          ACR_LOGIN_SERVER: ${{ vars.AZURE_ACR_LOGIN_SERVER }}
+          IMAGE_NAME: ${{ vars.AZURE_M3_IMAGE_NAME || 'm3-drivers-vehicles' }}
+          IMAGE_TAG: ${{ inputs.image_tag || github.sha }}
+        run: |
+          az containerapp update \
+            --name "${CONTAINER_APP_NAME}" \
+            --resource-group "${RESOURCE_GROUP}" \
+            --image "${ACR_LOGIN_SERVER}/${IMAGE_NAME}:${IMAGE_TAG}"
+
+      - name: Verificar healthcheck de M3
+        env:
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          CONTAINER_APP_NAME: ${{ vars.AZURE_M3_APP_NAME }}
+        run: |
+          FQDN=$(az containerapp show \
+            --name "${CONTAINER_APP_NAME}" \
+            --resource-group "${RESOURCE_GROUP}" \
+            --query properties.configuration.ingress.fqdn \
+            -o tsv)
+          echo "Verificando https://${FQDN}/health/ready ..."
+          curl --fail --silent --show-error --retry 10 --retry-delay 5 --retry-all-errors \
+            "https://${FQDN}/health/ready"
