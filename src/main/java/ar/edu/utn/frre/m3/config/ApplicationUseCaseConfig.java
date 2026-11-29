@@ -77,6 +77,14 @@ public class ApplicationUseCaseConfig {
         return new ar.edu.utn.frre.m3.application.usecase.DispatchabilityMonitorService(drivers, vehicles, intents, outbox, transactions, clock);
     }
 
+    /** Contrato M3 2.0.0 · calificaciones al conductor que registra M6. */
+    @Bean
+    public ar.edu.utn.frre.m3.application.calificacion.DriverRatingService driverRatingService(
+            ar.edu.utn.frre.m3.application.calificacion.DriverRatingRepository ratings,
+            ar.edu.utn.frre.m3.application.solicitud.SolicitudRepository offers, DriverRepository drivers, Clock clock) {
+        return new ar.edu.utn.frre.m3.application.calificacion.DriverRatingService(ratings, offers, drivers, clock);
+    }
+
     @Bean
     public Clock systemClock() {
         return Clock.systemUTC();

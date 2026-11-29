@@ -61,4 +61,12 @@ public class LocationSimulationConfig {
             ar.edu.utn.frre.m3.application.port.UnitOfWork transactions, Clock clock) {
         return new ar.edu.utn.frre.m3.application.solicitud.DriverOfferService(repo, drivers, status, access, m5, occupancy, transactions, clock);
     }
+
+    /** Contrato M3 2.0.0 · GET /conductores y GET /conductores/{id}. */
+    @Bean
+    public ar.edu.utn.frre.m3.application.usecase.DriverDirectoryService driverDirectoryService(DriverRepository drivers,
+            VehicleRepository vehicles, DocumentRepository documents, DriverOperationalStatusService status,
+            ar.edu.utn.frre.m3.application.calificacion.DriverRatingService ratings) {
+        return new ar.edu.utn.frre.m3.application.usecase.DriverDirectoryService(drivers, vehicles, documents, status, ratings);
+    }
 }

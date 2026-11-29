@@ -22,6 +22,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /** Coordinates M5/M6 requests and the small amount of trip state M3 needs for its driver UI. */
+/** @deprecated Flujo viejo en memoria. Lo reemplazan DriverOfferService (solicitudes guardadas), DriverOccupancyService (OCUPADO) y DriverRatingService (calificaciones). Queda sólo para las rutas obsoletas. */
+@Deprecated
 public class DriverTripWorkflowService {
     private static final Logger log = LoggerFactory.getLogger(DriverTripWorkflowService.class);
     private static final ZoneId ARGENTINA = ZoneId.of("America/Argentina/Buenos_Aires");

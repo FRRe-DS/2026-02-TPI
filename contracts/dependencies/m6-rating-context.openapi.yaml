@@ -1,113 +1,61 @@
 openapi: 3.0.3
 info:
   title: M6 — Viajes (vista de M3 como consumidor)
-  version: 0.3.0
+  version: 0.4.0
   description: >-
-    Operaciones de M6 que usa o necesitaría M3 Grupo 02, según el contrato común de M6 (grupos 05 y 12):
-    FRRe-DS/2026-05-TPI contratos/openapi.yaml 1.0.0 (commit 33da65d) y FRRe-DS/2026-12-TPI openapi.yaml 2.0.0
-    (rama m6/base-de-datos, commit 8713da1). Ambos coinciden en estas operaciones salvo que 2.0.0 agrega 503.
-    La propuesta anterior GET /api/v1/trips/{tripId}/rating-context no existe en M6 y se reemplaza por
-    GET /api/v1/trips/{tripId}. Implementación en M3: ExternalModulesClient.findTrip y completedTrip.
+    Relación de M3 Grupo 02 con M6 (grupos 05 y 12), según el contrato M6 1.0.0 (copia en contracts/reference/m6-1.0.0.yml)
+    y el contrato común M3 2.0.0.
+    M6 es dueño del ciclo de vida del viaje: llegar, iniciar (con QR), finalizar (con distanceKm) y cancelar los hace el
+    conductor con su propio token (rol DRIVER). M3 no le avisa a M6 que el viaje terminó y, según M3 2.0.0, no consulta a M6:
+    el conductor sale de OCUPADO con PATCH /conductores/{id}/estado.
+    M6 llama a M3 en POST /api/v1/conductores/{id_conductor}/calificaciones (contrato M3 2.0.0) para registrar la
+    calificación del pasajero al conductor.
+    Plan B (apagado por defecto, M6_SYNC_ENABLED=false): TripStatusWorker consulta GET /api/v1/trips/{tripId} con identidad
+    de servicio para liberar al conductor cuando el viaje está COMPLETED o CANCELLED. Sólo sirve para ofertas con id_viaje.
   x-fuente-proveedor:
-    - {repositorio: https://github.com/FRRe-DS/2026-05-TPI, archivo: contratos/openapi.yaml, version: 1.0.0, commit: 33da65d}
-    - {repositorio: https://github.com/FRRe-DS/2026-12-TPI, archivo: openapi.yaml, version: 2.0.0, commit: 8713da1}
+    - {grupos: '05 y 12', archivo: openapi M6 (recibido el 29/11/2026), version: 1.0.0}
   x-eventos:
     descripcion: >-
-      M6 no llama a M3 por HTTP. Publica TripCompleted y TripCancelled (sobre EventEnvelope, dedup por eventId).
-      Grupo 05 los publica en RabbitMQ, exchange movilidad.eventos (topic), routing keys trips.trip.completed y
-      trips.trip.cancelled, y lista a M3 como consumidor sugerido de TripCompleted. El contrato propone m6.events /
-      trip.completed y Grupo 12 hoy sólo los registra en memoria. Mientras no se acuerde el transporte, M3 consulta
-      GET /api/v1/trips/{tripId} cada 10 s para los viajes activos (TripStatusWorker).
+      M6 publica TripCompleted y TripCancelled (EventEnvelope, deduplicados por eventId); el contrato propone el exchange
+      m6.events con routing keys trip.completed y trip.cancelled y una cola por consumidor. M3 todavía no los consume.
   x-acuerdos-pendientes:
-    - Las transiciones arrived, start, complete y cancel sólo admiten el rol DRIVER asignado (token del conductor), start exige el código QR del cliente (verificationToken) y M6 compara el sub del token con driverId. En M3 el driverId que llega a M6 (vía M5 y dispatch-info) es el UUID de M3, no el sub de M1; hay que acordar la identidad antes de que M3 pueda iniciar o finalizar viajes en nombre del conductor.
-    - Transporte de eventos (exchange y routing keys) para reemplazar la consulta periódica.
+    - Si M3 escucha trip.completed y trip.cancelled en una cola m3.trips y quién levanta RabbitMQ en el entorno conjunto.
+    - Si el driverId de M6 es el id_conductor de M3 (para que el conductor opere su viaje en M6 con su token).
+    - Que M6 mande el requestId (= solicitud_id de M5) o el id del viaje que M3 conoce en las calificaciones.
+    - Desde qué aplicación hace el conductor llegar, iniciar y finalizar (la web de M3 ya no lo hace).
+servers:
+  - url: http://localhost:6006
+    description: M6 (desarrollo local); se configura con M6_BASE_URL.
 paths:
   /api/v1/trips/{tripId}:
     get:
       operationId: getTrip
-      summary: Consultar un viaje
-      description: >-
-        Roles CLIENT y DRIVER del viaje, OPERATOR y SYSTEM (SERVICIO/SERVICE). M3 lo usa con identidad de servicio para
-        (1) verificar que un viaje esté COMPLETED y sea del conductor antes de que valore al cliente (RF-3.7) y
-        (2) detectar fin o cancelación de los viajes activos y liberar al conductor.
-      x-interpretacion-m3:
-        'state COMPLETED': libera al conductor y lo reubica en closure.finalLatitude/finalLongitude (o el destino).
-        'state CANCELLED': libera al conductor; el viaje queda CANCELADO en M3.
-        'state IN_PROGRESS': el viaje figura en curso en M3.
-        '404': viaje desconocido; para valorar al cliente responde que M6 no reconoce el viaje.
-        '5xx o falla de red': no se inventan datos; se reintenta en la próxima pasada.
+      summary: Estado actual del viaje (sólo plan B)
       parameters:
-        - name: tripId
-          in: path
-          required: true
-          schema: {type: string}
+        - {name: tripId, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         '200':
-          description: Viaje.
+          description: Viaje. M3 usa id, driverId, state, closure.finalLatitude/finalLongitude y destinationLatitude/Longitude.
           content:
             application/json:
               schema:
                 type: object
-                required: [id, clientId, driverId, state]
+                required: [id, driverId, state]
                 properties:
-                  id: {type: string}
-                  clientId: {type: string, format: uuid}
+                  id: {type: string, format: uuid}
                   driverId: {type: string, format: uuid}
                   state: {type: string, enum: [PENDING_ARRIVAL, DRIVER_ARRIVED, IN_PROGRESS, COMPLETED, CANCELLED]}
-                  destinationLatitude: {type: number, format: double}
-                  destinationLongitude: {type: number, format: double}
-                  completedAt: {type: string, format: date-time, nullable: true}
+                  destinationLatitude: {type: number}
+                  destinationLongitude: {type: number}
                   closure:
                     type: object
                     nullable: true
                     properties:
-                      distanceKm: {type: number}
-                      durationSeconds: {type: integer}
-                      finalLatitude: {type: number, format: double}
-                      finalLongitude: {type: number, format: double}
-        '401': {description: Token ausente o vencido.}
-        '403': {description: Rol no permitido.}
-        '404': {description: Viaje inexistente.}
-        '503': {description: Dependencia no disponible.}
-  /api/v1/trips/{tripId}/start:
-    post:
-      operationId: startTrip
-      summary: Iniciar el viaje validando el código QR (pendiente de acuerdo)
-      description: >-
-        DRIVER_ARRIVED → IN_PROGRESS. Sólo el DRIVER asignado. M3 hoy envía {driverId} con token de servicio, que M6
-        rechaza; queda pendiente del acuerdo de identidad (x-acuerdos-pendientes).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [verificationToken]
-              properties:
-                verificationToken: {type: string, minLength: 1, maxLength: 200}
-      responses:
-        '200': {description: Viaje actualizado.}
-        '403': {description: No es el conductor asignado.}
-        '409': {description: El estado no permite iniciar.}
-  /api/v1/trips/{tripId}/complete:
-    post:
-      operationId: completeTrip
-      summary: Finalizar el viaje (pendiente de acuerdo)
-      description: >-
-        IN_PROGRESS → COMPLETED. Sólo el DRIVER asignado. M3 hoy envía {driverId} con token de servicio, que M6
-        rechaza; queda pendiente del acuerdo de identidad.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [distanceKm]
-              properties:
-                distanceKm: {type: number, minimum: 0.1}
-                finalLatitude: {type: number, format: double}
-                finalLongitude: {type: number, format: double}
-      responses:
-        '200': {description: Viaje actualizado.}
-        '403': {description: No es el conductor asignado.}
-        '409': {description: El estado no permite finalizar.}
+                      finalLatitude: {type: number}
+                      finalLongitude: {type: number}
+        '404': {description: Viaje inexistente o no visible.}
+      security:
+        - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT, description: Token de servicio de M3 (rol SYSTEM/SERVICIO en M6).}

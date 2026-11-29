@@ -30,7 +30,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  * Sólo atiende a los controladores del contrato; el resto de la API sigue con {@code GlobalRestExceptionHandler}.
  * Cada controlador nuevo del contrato se agrega a {@code assignableTypes}.
  */
-@RestControllerAdvice(assignableTypes = {DriverStateContractController.class, SolicitudesContractController.class})
+@RestControllerAdvice(assignableTypes = {DriverStateContractController.class, SolicitudesContractController.class,
+        CalificacionesContractController.class, DriverDirectoryContractController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ContractExceptionHandler {
 

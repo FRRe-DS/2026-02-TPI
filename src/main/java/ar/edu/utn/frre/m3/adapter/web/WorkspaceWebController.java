@@ -5,9 +5,15 @@ import ar.edu.utn.frre.m3.application.exception.DriverAccessDeniedException;
 import ar.edu.utn.frre.m3.adapter.security.DevelopmentMode;
 import ar.edu.utn.frre.m3.adapter.security.DemoAccessAuthenticationFilter;
 import ar.edu.utn.frre.m3.application.location.LocationSimulationService;
-import ar.edu.utn.frre.m3.application.trip.DriverOffer;
-import ar.edu.utn.frre.m3.application.trip.DriverTrip;
-import ar.edu.utn.frre.m3.application.trip.DriverTripWorkflowService;
+import ar.edu.utn.frre.m3.application.calificacion.DriverRatingService;
+import ar.edu.utn.frre.m3.application.exception.SolicitudVencidaException;
+import ar.edu.utn.frre.m3.application.exception.TransicionInvalidaException;
+import ar.edu.utn.frre.m3.application.solicitud.DriverOfferService;
+import ar.edu.utn.frre.m3.application.solicitud.EstadoSolicitud;
+import ar.edu.utn.frre.m3.application.solicitud.Solicitud;
+import ar.edu.utn.frre.m3.application.usecase.UpdateDriverStateCommand;
+import ar.edu.utn.frre.m3.application.usecase.UpdateDriverStateService;
+import ar.edu.utn.frre.m3.domain.exception.DriverNotQualifiedException;
 import ar.edu.utn.frre.m3.domain.*;
 import ar.edu.utn.frre.m3.domain.exception.*;
 import java.time.LocalDate;
@@ -32,17 +38,20 @@ public class WorkspaceWebController {
     private final ReviewDocumentUseCase reviews;
     private final CreateDriverProfileUseCase createDriver;
     private final DevelopmentMode developmentMode;
-    private final DriverTripWorkflowService tripWorkflow;
+    private final DriverOfferService offers;
+    private final UpdateDriverStateService stateUpdates;
+    private final DriverRatingService driverRatings;
     private final LocationSimulationService locationSimulation;
     @Value("${app.demo-access.enabled:false}") private boolean demoAccessEnabled;
     @Value("${app.demo-access.subject:}") private String demoAccessSubject;
     public WorkspaceWebController(DriverWorkspaceService workspace, RequestAvailabilityUseCase availability,
             RegisterVehicleDocumentUseCase vehicleDocuments, ReviewDocumentUseCase reviews, CreateDriverProfileUseCase createDriver, QualificationService qualification, CustomerRatingService ratings, ar.edu.utn.frre.m3.application.port.AvailabilityDeliveryPort delivery, DevelopmentMode developmentMode,
-            DriverTripWorkflowService tripWorkflow, LocationSimulationService locationSimulation) {
+            DriverOfferService offers, UpdateDriverStateService stateUpdates, DriverRatingService driverRatings,
+            LocationSimulationService locationSimulation) {
         this.qualification=qualification; this.ratings=ratings; this.delivery=delivery;
         this.workspace=workspace; this.availability=availability; this.vehicleDocuments=vehicleDocuments;
         this.reviews=reviews; this.createDriver=createDriver; this.developmentMode=developmentMode;
-        this.tripWorkflow=tripWorkflow; this.locationSimulation=locationSimulation;
+        this.offers=offers; this.stateUpdates=stateUpdates; this.driverRatings=driverRatings; this.locationSimulation=locationSimulation;
     }
     @GetMapping("/") public String root(Model model) { return access(model,false); }
     @GetMapping("/login/m1") public String m1Unavailable(Model model) { return access(model,true); }
@@ -168,41 +177,48 @@ public class WorkspaceWebController {
         flash.addFlashAttribute("success","Se programó el reintento de la última solicitud fallida.");
         return "redirect:/ui/availability";
     }
+    /** Pedidos: las solicitudes PENDIENTE guardadas (contrato M3 2.0.0), lleguen de a una o por lote de M5. */
     @GetMapping("/ui/offers") public String offers(Model model) {
         UUID driverId=workspace.current().getId();
-        model.addAttribute("offers",tripWorkflow.offersFor(driverId));
+        model.addAttribute("offers",offers.list(driverId,EstadoSolicitud.PENDIENTE));
         return page(model,"offers","Pedidos recibidos");
     }
+    /** Misma regla que POST /solicitudes/{id}: aceptar confirma con M5 y deja al conductor OCUPADO; rechazar no consulta a M5. */
     @PostMapping("/ui/offers/{offerId}/decision") public String decideOffer(@PathVariable UUID offerId,
             @RequestParam String decision,RedirectAttributes flash) {
         try {
-            DriverOffer updated=tripWorkflow.respond(workspace.current().getId(),offerId,decision);
-            flash.addFlashAttribute("success",updated.status()==DriverOffer.OfferStatus.ACCEPTED
-                    ? "Pedido aceptado. Ya tenés un viaje asignado." : "Pedido rechazado.");
-        } catch(DomainValidationException | IntegrationUnavailableException | IllegalArgumentException ex) {
+            Solicitud updated=offers.respond(offerId,decision,java.time.Instant.now());
+            flash.addFlashAttribute("success",updated.estado()==EstadoSolicitud.ACEPTADO
+                    ? "Pedido aceptado. Quedaste OCUPADO con este viaje." : "Pedido rechazado.");
+        } catch(DomainValidationException | IntegrationUnavailableException | IllegalArgumentException
+                | TransicionInvalidaException | SolicitudVencidaException ex) {
             flash.addFlashAttribute("error",ex.getMessage());
         }
         return "redirect:/ui/offers";
     }
+    /**
+     * Viaje actual: la solicitud aceptada mientras el conductor siga OCUPADO. Llegar, iniciar y finalizar el viaje son
+     * acciones del conductor contra M6 con su propio token, por eso no están acá; al terminar, el conductor queda disponible.
+     */
     @GetMapping("/ui/trip") public String trip(Model model) {
         UUID driverId=workspace.current().getId();
-        model.addAttribute("trip",tripWorkflow.currentTrip(driverId));
+        model.addAttribute("trip",offers.currentAccepted(driverId).orElse(null));
         model.addAttribute("location",locationSimulation.currentLocation(driverId));
-        model.addAttribute("ratingSummary",tripWorkflow.ratingSummary(driverId));
+        model.addAttribute("ratingSummary",driverRatings.summary(driverId));
         return page(model,"trip","Viaje actual");
     }
     @GetMapping("/ui/trip/status") @ResponseBody public TripStatusPayload tripStatus() {
         UUID driverId=workspace.current().getId();
-        return new TripStatusPayload(tripWorkflow.currentTrip(driverId),locationSimulation.currentLocation(driverId));
+        return new TripStatusPayload(offers.currentAccepted(driverId).orElse(null),locationSimulation.currentLocation(driverId));
     }
-    @PostMapping("/ui/trip/{tripId}/start") public String startTrip(@PathVariable String tripId,RedirectAttributes flash) {
-        try { tripWorkflow.start(workspace.current().getId(),tripId); flash.addFlashAttribute("success","Viaje iniciado."); }
-        catch(DomainValidationException | IntegrationUnavailableException | IllegalArgumentException ex) { flash.addFlashAttribute("error",ex.getMessage()); }
-        return "redirect:/ui/trip";
-    }
-    @PostMapping("/ui/trip/{tripId}/complete") public String completeTrip(@PathVariable String tripId,RedirectAttributes flash) {
-        try { tripWorkflow.requestCompletion(workspace.current().getId(),tripId); flash.addFlashAttribute("success","Se solicitó a M6 finalizar el viaje."); }
-        catch(DomainValidationException | IntegrationUnavailableException | IllegalArgumentException ex) { flash.addFlashAttribute("error",ex.getMessage()); }
+    /** "Quedar disponible": lo mismo que PATCH /conductores/{id}/estado con DISPONIBLE (contrato M3 2.0.0). */
+    @PostMapping("/ui/trip/available") public String becomeAvailable(RedirectAttributes flash) {
+        try {
+            stateUpdates.execute(new UpdateDriverStateCommand(workspace.current().getId(),"DISPONIBLE",false,null,null,null,workspace.actor(),null));
+            flash.addFlashAttribute("success","Quedaste DISPONIBLE para nuevos pedidos.");
+        } catch(DriverNotQualifiedException | IllegalArgumentException ex) {
+            flash.addFlashAttribute("error","Para quedar disponible necesitás habilitación y un vehículo activo aprobados.");
+        }
         return "redirect:/ui/trip";
     }
     @GetMapping("/ui/customer-ratings") public String ratings(Model model) {
@@ -235,5 +251,5 @@ public class WorkspaceWebController {
         session.setAttribute(DemoAccessAuthenticationFilter.SUBJECT_ATTRIBUTE,demoAccessSubject);
         org.springframework.security.core.context.SecurityContextHolder.clearContext();
     }
-    public record TripStatusPayload(DriverTrip trip, LocationSimulationService.LocationSnapshot location) {}
+    public record TripStatusPayload(Solicitud trip, LocationSimulationService.LocationSnapshot location) {}
 }

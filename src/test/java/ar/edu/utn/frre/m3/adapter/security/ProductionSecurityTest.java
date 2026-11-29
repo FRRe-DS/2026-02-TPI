@@ -181,6 +181,37 @@ class ProductionSecurityTest {
         mvc.perform(get("/api/v1/conductores/"+driver+"/solicitudes").header("Authorization","Bearer "+token("owner","DRIVER"))).andExpect(status().isOk());
         mvc.perform(get("/api/v1/conductores/"+driver+"/solicitudes").header("Authorization","Bearer "+token("stranger","DRIVER"))).andExpect(status().isForbidden());
     }
+    /** Calificaciones: las registra M6 (servicio); un conductor no puede calificarse a sí mismo. */
+    @Test void driverCannotRateHimselfButM6Can() throws Exception {
+        String body="{\"id_viaje\":\""+UUID.randomUUID()+"\",\"puntaje\":5}";
+        mvc.perform(post("/api/v1/conductores/"+driver+"/calificaciones").header("Authorization","Bearer "+token("owner","DRIVER"))
+                .contentType("application/json").content(body))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.codigo").value("ACCESO_PROHIBIDO"));
+        String m6=token("service-account-grupo-05","m3-service","","viajes-be",Instant.now().plusSeconds(300),KEY);
+        mvc.perform(post("/api/v1/conductores/"+driver+"/calificaciones").header("Authorization","Bearer "+m6)
+                .contentType("application/json").content(body))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.codigo").value("NO_ENCONTRADO"));
+    }
+    /** GET /conductores: operador o servicio; un conductor no puede listar a todos. */
+    @Test void driverCannotListAllDriversButServiceCan() throws Exception {
+        mvc.perform(get("/api/v1/conductores").header("Authorization","Bearer "+token("owner","DRIVER")))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.codigo").value("ACCESO_PROHIBIDO"));
+        String m4=token("service-account-grupo-03","m3-service","","ubicacion-be",Instant.now().plusSeconds(300),KEY);
+        mvc.perform(get("/api/v1/conductores").header("Authorization","Bearer "+m4)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/conductores/"+driver).header("Authorization","Bearer "+m4)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/conductores/"+driver).header("Authorization","Bearer "+token("owner","DRIVER"))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/conductores/"+driver).header("Authorization","Bearer "+token("stranger","DRIVER"))).andExpect(status().isForbidden());
+    }
+    /** Hallazgo M3 del informe: la seguridad de /ubicacion y /vehiculos/{id} con token de servicio no tenía prueba. */
+    @Test void serviceCanReadLocationAndVehicle(@Autowired ar.edu.utn.frre.m3.adapter.persistence.repository.SpringDataVehicleRepository vehicles) throws Exception {
+        UUID car=UUID.randomUUID();
+        vehicles.saveAndFlush(new ar.edu.utn.frre.m3.adapter.persistence.entity.VehicleJpaEntity(car,driver,"AUTO","AUTO","AR","SEC123","Fiat","Uno",2020,"APPROVED",1L,Instant.now(),Instant.now()));
+        String m4=token("service-account-grupo-03","m3-service","","ubicacion-be",Instant.now().plusSeconds(300),KEY);
+        mvc.perform(get("/api/v1/conductores/"+driver+"/ubicacion").header("Authorization","Bearer "+m4)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/conductores/"+driver+"/vehiculos/"+car).header("Authorization","Bearer "+m4)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.patente").value("SEC123"));
+        mvc.perform(get("/api/v1/conductores/"+driver+"/ubicacion").header("Authorization","Bearer "+token("stranger","DRIVER"))).andExpect(status().isForbidden());
+    }
     @Test void acceptsM1TopLevelRolesClaim() throws Exception {
         mvc.perform(get(path).header("Authorization","Bearer "+tokenWithM1RolesClaim("owner","DRIVER"))).andExpect(status().isOk());
     }

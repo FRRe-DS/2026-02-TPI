@@ -113,7 +113,8 @@ m3:
     # M6 (grupos 05 y 12) autoriza por rol de servicio (SYSTEM/SERVICIO), no por scope.
     m6-token-scope: ${M6_TOKEN_SCOPE:}
     # Consulta periódica de viajes activos en M6 para detectar fin o cancelación.
-    m6-sync-enabled: ${M6_SYNC_ENABLED:true}
+    # Plan B apagado: el contrato M3 2.0.0 dice que M3 no consulta a M6 (el conductor se libera con PATCH /estado).
+    m6-sync-enabled: ${M6_SYNC_ENABLED:false}
     m6-sync-ms: ${M6_SYNC_MS:10000}
     worker-enabled: ${M4_WORKER_ENABLED:true}
   security:

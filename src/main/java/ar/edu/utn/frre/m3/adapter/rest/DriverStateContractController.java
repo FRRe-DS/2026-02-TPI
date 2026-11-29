@@ -120,7 +120,7 @@ public class DriverStateContractController {
         Instant now = clock.instant();
         return new Vehiculo(v.getId(), v.getDriverId(), v.getVehicleType(), v.getPlate(), v.getMake(), v.getModel(),
                 v.getModelYear(), serviceTypes(v.getServiceCategories(), approved),
-                view.currentDocuments().stream().map(d -> document(d, now)).toList(),
+                view.currentDocuments().stream().filter(d -> VEHICLE_DOCUMENT.containsKey(d.getDocumentType())).map(d -> document(d, now)).toList(),
                 QUALIFICATION.getOrDefault(v.getQualificationStatus(), v.getQualificationStatus()));
     }
 
@@ -132,12 +132,16 @@ public class DriverStateContractController {
         return types.stream().map(type -> new TipoServicioHabilitado(type, approved)).toList();
     }
 
+    /** Tipos de documento del vehículo en el contrato. M3 no tiene VTV; cualquier otro tipo no se lista. */
+    private static final Map<DocumentType, String> VEHICLE_DOCUMENT = Map.of(
+            DocumentType.INSURANCE, "SEGURO", DocumentType.VEHICLE_REGISTRATION, "CEDULA_VERDE");
+
     private static DocumentoVehiculo document(Document d, Instant now) {
-        String type = d.getDocumentType() == DocumentType.INSURANCE ? "SEGURO" : "CEDULA_VERDE";
-        String url = d.getStorageReference() != null && d.getStorageReference().matches("(?i)^https?://.*") ? d.getStorageReference() : null;
-        return new DocumentoVehiculo(d.getVehicleId(), type, d.getDocumentNumber(), d.getIssuingEntity(),
-                LocalDate.ofInstant(d.getIssuedAt(), ARGENTINA), LocalDate.ofInstant(d.getValidUntil(), ARGENTINA),
-                url, d.isExpired(now) ? "VENCIDO" : "VIGENTE");
+        return new DocumentoVehiculo(d.getVehicleId(), VEHICLE_DOCUMENT.get(d.getDocumentType()), d.getDocumentNumber(), d.getIssuingEntity(),
+                ar.edu.utn.frre.m3.adapter.rest.contract.ContractMappings.fecha(d.getIssuedAt()),
+                ar.edu.utn.frre.m3.adapter.rest.contract.ContractMappings.fecha(d.getValidUntil()),
+                ar.edu.utn.frre.m3.adapter.rest.contract.ContractMappings.urlArchivo(d),
+                ar.edu.utn.frre.m3.adapter.rest.contract.ContractMappings.estadoDocumento(d, now));
     }
 
     private static String utc(Instant instant) {
