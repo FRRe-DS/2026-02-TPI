@@ -43,6 +43,20 @@ limpiar_conductores_k6() {
 BEGIN;
 DELETE FROM availability_intents a USING drivers d
  WHERE a.driver_id = d.id AND d.identity_subject LIKE 'k6-%';
+DELETE FROM vehicles v USING drivers d
+ WHERE v.driver_id = d.id AND d.identity_subject LIKE 'k6-%';
+DELETE FROM documents doc USING drivers d
+ WHERE doc.driver_id = d.id AND d.identity_subject LIKE 'k6-%';
+DELETE FROM qualification_decisions qd USING drivers d
+ WHERE qd.driver_id = d.id AND d.identity_subject LIKE 'k6-%';
+DELETE FROM customer_ratings cr USING drivers d
+ WHERE cr.driver_id = d.id AND d.identity_subject LIKE 'k6-%';
+DELETE FROM driver_locations dl USING drivers d
+ WHERE dl.driver_id = d.id AND d.identity_subject LIKE 'k6-%';
+DELETE FROM driver_offers dof USING drivers d
+ WHERE dof.driver_id = d.id AND d.identity_subject LIKE 'k6-%';
+DELETE FROM driver_ratings dr USING drivers d
+ WHERE dr.driver_id = d.id AND d.identity_subject LIKE 'k6-%';
 DELETE FROM drivers WHERE identity_subject LIKE 'k6-%';
 COMMIT;
 SQL

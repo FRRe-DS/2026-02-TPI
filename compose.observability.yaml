@@ -5,7 +5,7 @@ services:
     environment:
       JAVA_TOOL_OPTIONS: -javaagent:/opt/otel/opentelemetry-javaagent.jar
       OTEL_SERVICE_NAME: m3-drivers-vehicles
-      OTEL_RESOURCE_ATTRIBUTES: service.namespace=utn-frre,service.version=0.2.0,deployment.environment.name=local
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=utn-frre,service.version=0.2.0,deployment.environment.name=${OTEL_DEPLOYMENT_ENV:-local}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       OTEL_TRACES_EXPORTER: otlp
@@ -29,6 +29,7 @@ services:
       - ./observability/collector-sql.yaml:/etc/otelcol-contrib/sql.yaml:ro
     environment:
       OTEL_SQL_PASSWORD: ${OTEL_SQL_PASSWORD:?Ejecutar python observability/setup-local.py y usar --env-file .env.observability.local}
+      OTEL_DEPLOYMENT_ENV: ${OTEL_DEPLOYMENT_ENV:-local}
     ports:
       - '127.0.0.1:9464:9464'
     networks:
