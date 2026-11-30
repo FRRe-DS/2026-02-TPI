@@ -55,6 +55,19 @@ services:
     networks:
       - m3_network
 
+  # Renderer remoto de Grafana: habilita /render/d-solo para exportar los paneles
+  # del dashboard como PNG sin necesidad de navegador (capturas automatizables).
+  grafana-image-renderer:
+    image: grafana/grafana-image-renderer:3.11.6
+    container_name: m3_grafana_image_renderer
+    environment:
+      ENABLE_METRICS: "false"
+      HTTP_HOST: 0.0.0.0
+    cpus: 1.0
+    mem_limit: 1g
+    networks:
+      - m3_network
+
   grafana:
     image: grafana/grafana:11.3.0
     container_name: m3_grafana_local
@@ -65,6 +78,12 @@ services:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: m3-local-admin
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/m3-grupo02-observabilidad.json
+      # server_url debe incluir /render: es el endpoint que expone el renderer.
+      GF_RENDERING_SERVER_URL: http://grafana-image-renderer:8081/render
+      GF_RENDERING_CALLBACK_URL: http://grafana:3000/
+      GF_RENDERING_IMAGE_TIMEOUT: 60
+      # El renderer valida X-Auth-Token; por defecto acepta el token "-".
+      GF_RENDERING_AUTH_TOKEN: "-"
     volumes:
       - ./observability/local-stack/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
       - ./observability/local-stack/grafana-dashboards.yaml:/etc/grafana/provisioning/dashboards/dashboards.yaml:ro
@@ -76,6 +95,8 @@ services:
       prometheus:
         condition: service_started
       tempo:
+        condition: service_started
+      grafana-image-renderer:
         condition: service_started
     networks:
       - m3_network
