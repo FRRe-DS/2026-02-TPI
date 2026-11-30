@@ -7,7 +7,7 @@ Cierre provisional: **23/11/2026**, UTN FRRe. Rama `devops/observabilidad` del r
 ## Guías para retomar
 
 - [Operación y reinicio del entorno](OPERACION.md): Docker, configuración privada, Keycloak y operaciones sintéticas.
-- [Consultas de métricas y trazas](CONSULTAS.md): PromQL del dashboard, interpretación y Tempo.
+- [Consultas de métricas, trazas y logs](CONSULTAS.md): PromQL del dashboard, interpretación, Tempo y Loki.
 - [Evidencias y resultados](EVIDENCIAS.md): qué se comprobó, referencias locales y límites.
 - [Pendientes para k6](K6-PENDIENTES.md): escenarios, controles y criterios de comparación.
 
@@ -18,7 +18,7 @@ Navegador / cliente de prueba
           │ HTTP
           ▼
 M3: Spring Boot 3.3.4 / Java 21
- ├─ Java Agent: spans HTTP, JDBC y métricas HTTP/JVM
+ ├─ Java Agent: spans HTTP, JDBC, métricas HTTP/JVM y logs de Logback
  ├─ RequestTimingFilter: instante de recepción HTTP
  └─ DriverMetricsAspect: histogramas alrededor de casos de uso y commit
           │ OTLP HTTP/protobuf, red interna Docker, puerto 4318
@@ -28,7 +28,7 @@ Collector Contrib
  └─ SQL Query Receiver (60 s) → vista agregada de PostgreSQL
           │ HTTPS OTLP HTTP/protobuf
           ▼
-Grafana Cloud: Mimir (métricas), Tempo (trazas), dashboard
+Grafana Cloud: Mimir (métricas), Tempo (trazas), Loki (logs), dashboard
 ```
 
 M3 es dueño de PostgreSQL. El Collector se conecta con `m3_otel`, que sólo puede leer la vista `observability.available_drivers`; no puede consultar perfiles ni documentos individuales. El SQL vive fuera de Flyway y se prepara con `setup-local.py` después de las migraciones.
@@ -48,7 +48,7 @@ La instrumentación manual está en `adapter/observability`; no se cambiaron reg
 | Procesamiento | Límite de memoria de 128 MiB, margen 32 MiB, comprobación 1 s, batch 5 s. No equivale a un límite Docker de memoria. |
 | Cloud | `collector-grafana.yaml`: TLS, gzip, timeout 15 s, reintentos hasta 300 s y cola en memoria de 1000 solicitudes. La cola no persiste al reiniciar. |
 | Salida local | Prometheus en `127.0.0.1:9464/metrics`. El modo local usa debug detallado; el overlay Cloud lo reemplaza por OTLP. |
-| Logs | No se exportan por OTLP; se consultan con Docker. |
+| Logs | `OTEL_LOGS_EXPORTER=otlp`: el agente captura Logback y exporta cada línea con `trace_id`, `span_id` y `severity_text`. Pipeline `logs` del Collector → Loki (Cloud: `/v1/logs`; local: `loki:3100/otlp`). La consola se mantiene y muestra `trace_id` (`LOGGING_PATTERN_LEVEL`). El token de Cloud necesita `logs:write`. |
 
 Stack: [Grafana del Equipo 2](https://giantbarracuda2583.grafana.net).
 Endpoint base OTLP: `https://otlp-gateway-prod-sa-east-1.grafana.net/otlp`.
@@ -83,6 +83,12 @@ El filtro captura la recepción antes de seguridad y validación. Sólo se regis
 Etiquetas de baja cardinalidad: `outcome=success|error`, `entry_point=http|usecase`. Las llamadas fuera de HTTP se miden desde el caso de uso. Los replays idempotentes de disponibilidad no generan otra observación; los errores quedan separados de los éxitos. No se usan nombres ni IDs de conductores como etiquetas. Los límites de buckets solicitados van de 1 ms a 10 s; comprobar los límites exportados, porque la API los expresa como una recomendación.
 
 La actualización termina en persistencia **local**: no incluye entrega asíncrona, reintentos de M4 ni transiciones de viajes en memoria. HTTP 202 no equivale a APPLIED. Es una cobertura parcial de la sincronización operativa, documentada para coordinar con Desarrollo; no se reemplaza por otra métrica.
+
+## Logs y correlación con trazas
+
+Los logs se exportan sin cambiar código: el Java Agent instrumenta el appender de Logback. Cada registro llega a Loki con `service_name=m3-drivers-vehicles` como label y `trace_id`, `span_id` y `severity_text` como structured metadata (no labels, para no aumentar la cardinalidad). Los mensajes contienen IDs técnicos (UUID) y estados, no DNI ni emails; revisar antes de agregar logs con datos personales.
+
+Uso para investigar un error: los no controlados se registran en `GlobalRestExceptionHandler` con `correlationId` y stack trace. Desde el panel *Logs WARN / ERROR* se abre la línea, se toma su `trace_id` y se abre la traza en Tempo (en el stack local hay enlaces directos en ambos sentidos). El dashboard agrega *Logs por nivel*, *Logs WARN / ERROR* y *Logs de la aplicación*.
 
 ## Indicadores técnicos
 

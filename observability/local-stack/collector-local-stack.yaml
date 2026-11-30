@@ -1,4 +1,4 @@
-# Overlay del Collector para pruebas locales con Prometheus + Tempo + Grafana (sin debug detallado).
+# Overlay del Collector para pruebas locales con Prometheus + Tempo + Loki + Grafana (sin debug detallado).
 processors:
   memory_limiter:
     check_interval: 1s
@@ -12,6 +12,9 @@ exporters:
     endpoint: tempo:4317
     tls:
       insecure: true
+  # Loki 3.x acepta OTLP nativo; el exportador agrega /v1/logs.
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
 
 service:
   pipelines:
@@ -27,3 +30,7 @@ service:
       receivers: [sqlquery/drivers]
       processors: [memory_limiter, resource/business, batch]
       exporters: [prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/loki]

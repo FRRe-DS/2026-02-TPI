@@ -25,3 +25,28 @@ datasources:
         datasourceUid: prometheus-local
       nodeGraph:
         enabled: true
+      # Desde un span: botón "Logs for this span" con los logs de esa traza.
+      # trace_id es structured metadata en Loki, por eso se filtra con | y no con |= .
+      tracesToLogsV2:
+        datasourceUid: loki-local
+        spanStartTimeShift: "-5m"
+        spanEndTimeShift: "5m"
+        customQuery: true
+        query: '{service_name="m3-drivers-vehicles"} | trace_id="$${__trace.traceId}"'
+
+  - name: Loki (M3 Local)
+    uid: loki-local
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: true
+    jsonData:
+      maxLines: 1000
+      # Desde una línea de log: enlace "Ver traza" que abre la traza en Tempo.
+      derivedFields:
+        - name: TraceID
+          matcherType: label
+          matcherRegex: trace_id
+          datasourceUid: tempo-local
+          url: '$${__value.raw}'
+          urlDisplayLabel: Ver traza en Tempo

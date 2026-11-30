@@ -10,7 +10,7 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "30s",
   "time": {
     "from": "now-1h",
@@ -23,6 +23,13 @@
       "type": "datasource",
       "pluginId": "prometheus",
       "pluginName": "Prometheus"
+    },
+    {
+      "name": "DS_LOKI",
+      "label": "Grafana Cloud Logs",
+      "type": "datasource",
+      "pluginId": "loki",
+      "pluginName": "Loki"
     }
   ],
   "panels": [
@@ -417,18 +424,173 @@
       }
     },
     {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Logs por nivel · por minuto",
+      "description": "Líneas de log exportadas por OTLP agrupadas por severity_text (INFO, WARN, ERROR). Un salto de ERROR durante k6 indica fallos del lado del servidor.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 40
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "queryType": "range",
+          "expr": "sum by (severity_text) (count_over_time({service_name=\"m3-drivers-vehicles\"} [1m]))",
+          "legendFormat": "{{severity_text}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ERROR"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "WARN"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "logs",
+      "title": "Logs WARN / ERROR",
+      "description": "Errores y advertencias con stack trace. Abrir el detalle de la línea y usar el enlace de trace_id para ver la traza de la misma petición.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 40
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "queryType": "range",
+          "expr": "{service_name=\"m3-drivers-vehicles\"} | severity_text=~\"WARN|ERROR\""
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "prettifyLogMessage": false,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending",
+        "showCommonLabels": false,
+        "showLabels": false
+      }
+    },
+    {
+      "id": 13,
+      "type": "logs",
+      "title": "Logs de la aplicación",
+      "description": "Todos los logs de M3 (Logback vía Java Agent). Cada línea trae trace_id y span_id como metadata para correlacionar con Tempo.",
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 48
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "queryType": "range",
+          "expr": "{service_name=\"m3-drivers-vehicles\"}"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "prettifyLogMessage": false,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending",
+        "showCommonLabels": false,
+        "showLabels": false
+      }
+    },
+    {
       "id": 99,
       "type": "text",
-      "title": "Alcance y trazas",
+      "title": "Alcance, trazas y logs",
       "gridPos": {
         "h": 5,
         "w": 24,
         "x": 0,
-        "y": 40
+        "y": 58
       },
       "options": {
         "mode": "markdown",
-        "content": "Las tres métricas conservan las definiciones de la bitácora. El Gauge consulta cada 60 s y puede valer 0. La disponibilidad es la intención aplicada en M4, no el estado efectivo de viaje. Las duraciones terminan al confirmar persistencia local. En Explore, elegir Tempo y buscar `{ resource.service.name = \"m3-drivers-vehicles\" }`; abrir la traza de alta o cambio operativo y sus spans SQL. Los intentos fallidos están disponibles en los histogramas con `outcome=\"error\"`."
+        "content": "Las tres métricas conservan las definiciones de la bitácora. El Gauge consulta cada 60 s y puede valer 0. La disponibilidad es la intención aplicada en M4, no el estado efectivo de viaje. Las duraciones terminan al confirmar persistencia local. En Explore, elegir Tempo y buscar `{ resource.service.name = \"m3-drivers-vehicles\" }`; abrir la traza de alta o cambio operativo y sus spans SQL. Los intentos fallidos están disponibles en los histogramas con `outcome=\"error\"`. Logs: en Explore, elegir Loki y consultar `{service_name=\"m3-drivers-vehicles\"} | trace_id=\"<ID>\"` para ver los logs de una traza; los errores no controlados se registran con su `correlationId` y stack trace."
       }
     }
   ],
