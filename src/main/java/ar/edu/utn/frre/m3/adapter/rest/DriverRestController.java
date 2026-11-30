@@ -25,10 +25,19 @@ public class DriverRestController {
         this.createDriverProfileUseCase = createDriverProfileUseCase;
     }
 
+    private static final java.util.Set<String> OPERATOR_AUTHORITIES = java.util.Set.of(
+            "ROLE_OPERATOR", "ROLE_OPERADOR", "ROLE_ADMIN", "ROLE_ADMINISTRADOR");
+
     @PostMapping
     public ResponseEntity<DriverResponse> createDriver(@Valid @RequestBody CreateDriverRequest request, org.springframework.security.core.Authentication authentication) {
-        if(authentication!=null && authentication.isAuthenticated() && !authentication.getName().equals(request.getIdentitySubject()))
-            throw new ar.edu.utn.frre.m3.application.exception.DriverAccessDeniedException("La identidad del perfil debe coincidir con el token.");
+        if (authentication != null && authentication.isAuthenticated()) {
+            boolean isOperator = authentication.getAuthorities().stream()
+                    .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+                    .anyMatch(OPERATOR_AUTHORITIES::contains);
+            if (!isOperator && !authentication.getName().equals(request.getIdentitySubject())) {
+                throw new ar.edu.utn.frre.m3.application.exception.DriverAccessDeniedException("La identidad del perfil debe coincidir con el token.");
+            }
+        }
         Driver createdDriver = createDriverProfileUseCase.execute(
                 request.getIdentitySubject(),
                 request.getName()

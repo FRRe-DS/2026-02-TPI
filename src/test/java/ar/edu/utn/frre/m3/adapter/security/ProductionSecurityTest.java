@@ -74,6 +74,16 @@ class ProductionSecurityTest {
         mvc.perform(get(path).header("Authorization","Bearer "+jwt.serialize()))
             .andExpect(status().isUnauthorized());
     }
+    @Test void operatorCanRegisterDriverForAnotherSubjectWhileDriverCannot() throws Exception {
+        String targetSub = "nuevo-conductor-" + UUID.randomUUID();
+        String payload = "{\"identitySubject\":\"" + targetSub + "\",\"name\":\"Conductor Carga\"}";
+        mvc.perform(post("/api/v1/drivers").header("Authorization","Bearer "+token("other-driver","DRIVER"))
+                .contentType("application/json").content(payload))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/drivers").header("Authorization","Bearer "+token("m3-operator","OPERATOR"))
+                .contentType("application/json").content(payload))
+            .andExpect(status().isCreated());
+    }
     @Test void technicalScopesAndHumanRolesAreSeparated() throws Exception {
         String technical=token("m4","m3-service","m3:eligibility:read","",Instant.now().plusSeconds(300),KEY);
         mvc.perform(get("/api/v1/integration/drivers/"+driver+"/eligibility").header("Authorization","Bearer "+technical)).andExpect(status().isOk());
