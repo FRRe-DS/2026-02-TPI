@@ -112,6 +112,43 @@ variable "location_simulator_enabled" {
   default     = false
 }
 
+variable "otel_enabled" {
+  description = "Habilita el OpenTelemetry Java Agent en M3 para exportar trazas, métricas y logs por OTLP (ej. Grafana Cloud)."
+  type        = bool
+  default     = false
+}
+
+variable "otel_service_name" {
+  description = "Nombre del servicio reportado a OpenTelemetry / Grafana Cloud."
+  type        = string
+  default     = "m3-drivers-vehicles"
+}
+
+variable "otel_exporter_otlp_endpoint" {
+  description = "Endpoint base OTLP HTTP/protobuf (ej. https://otlp-gateway-prod-sa-east-1.grafana.net/otlp)."
+  type        = string
+  default     = ""
+}
+
+variable "otel_exporter_otlp_headers" {
+  description = "Header OTLP URL-encoded para Grafana Cloud (ej. Authorization=Basic%20<BASE64>)."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "otel_metric_export_interval" {
+  description = "Intervalo de exportación de métricas OTLP en milisegundos."
+  type        = number
+  default     = 30000
+}
+
+variable "otel_traces_sampler" {
+  description = "Estrategia de muestreo de trazas de OpenTelemetry."
+  type        = string
+  default     = "parentbased_always_on"
+}
+
 variable "tags" {
   description = "Etiquetas comunes aplicadas a todos los recursos de Azure."
   type        = map(string)
