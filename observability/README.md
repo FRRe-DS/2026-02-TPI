@@ -54,6 +54,17 @@ Stack: [Grafana del Equipo 2](https://giantbarracuda2583.grafana.net).
 Endpoint base OTLP: `https://otlp-gateway-prod-sa-east-1.grafana.net/otlp`.
 El exportador agrega `/v1/metrics` y `/v1/traces`. La credencial sólo se configura localmente; nunca en este documento ni en la imagen.
 
+## Modo híbrido local + Cloud
+
+Para ver la misma ejecución en Grafana local y en Grafana Cloud, usar el overlay híbrido. El Collector exporta a Prometheus/Tempo locales y, en paralelo, a Mimir/Tempo de Grafana Cloud por OTLP.
+
+```bash
+docker compose --env-file .env.observability.local --env-file .env.grafana.local \
+  -f compose.yaml -f compose.observability.yaml -f compose.grafana-hybrid.yaml up -d --build
+```
+
+Archivos: `compose.grafana-hybrid.yaml` y `observability/collector-hybrid.yaml`. La etiqueta `deployment.environment.name` se parametriza con `OTEL_DEPLOYMENT_ENV` (por defecto `local`; en híbrido usar `local-benja` para separar series en Cloud). No usar junto con `compose.grafana.yaml` ni `compose.grafana-local.yaml`.
+
 ## Las tres métricas de la bitácora
 
 Se conservan las métricas seleccionadas con Desarrollo; los indicadores HTTP/JVM son adicionales.

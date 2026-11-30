@@ -24,7 +24,7 @@ processors:
         value: utn-frre
         action: upsert
       - key: deployment.environment.name
-        value: local
+        value: ${env:OTEL_DEPLOYMENT_ENV}
         action: upsert
 
 service:
