@@ -20,6 +20,14 @@ resource "azurerm_container_app" "m3" {
     value = var.postgres_admin_password
   }
 
+  dynamic "secret" {
+    for_each = var.otel_enabled && trimspace(var.otel_exporter_otlp_headers) != "" ? [1] : []
+    content {
+      name  = "otel-otlp-headers"
+      value = var.otel_exporter_otlp_headers
+    }
+  }
+
   ingress {
     external_enabled = true
     target_port      = 3003
@@ -133,6 +141,34 @@ resource "azurerm_container_app" "m3" {
         value = tostring(var.location_simulator_enabled)
       }
 
+      dynamic "env" {
+        for_each = var.otel_enabled ? {
+          JAVA_TOOL_OPTIONS           = "-javaagent:/opt/otel/opentelemetry-javaagent.jar"
+          OTEL_SERVICE_NAME           = var.otel_service_name
+          OTEL_RESOURCE_ATTRIBUTES    = "service.namespace=utn-frre,service.version=0.2.0,deployment.environment.name=${var.environment}"
+          OTEL_EXPORTER_OTLP_ENDPOINT = var.otel_exporter_otlp_endpoint
+          OTEL_EXPORTER_OTLP_PROTOCOL = "http/protobuf"
+          OTEL_TRACES_EXPORTER        = "otlp"
+          OTEL_METRICS_EXPORTER       = "otlp"
+          OTEL_LOGS_EXPORTER          = "otlp"
+          OTEL_METRIC_EXPORT_INTERVAL = tostring(var.otel_metric_export_interval)
+          OTEL_TRACES_SAMPLER         = var.otel_traces_sampler
+          LOGGING_PATTERN_LEVEL       = "%5p [trace_id=%X{trace_id} span_id=%X{span_id}]"
+        } : {}
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+
+      dynamic "env" {
+        for_each = var.otel_enabled && trimspace(var.otel_exporter_otlp_headers) != "" ? [1] : []
+        content {
+          name        = "OTEL_EXPORTER_OTLP_HEADERS"
+          secret_name = "otel-otlp-headers"
+        }
+      }
+
       startup_probe {
         transport               = "HTTP"
         port                    = 3003
@@ -169,6 +205,11 @@ resource "azurerm_container_app" "m3" {
     ignore_changes = [
       template[0].container[0].image,
     ]
+
+    precondition {
+      condition     = !var.otel_enabled || (trimspace(var.otel_exporter_otlp_endpoint) != "" && trimspace(var.otel_exporter_otlp_headers) != "")
+      error_message = "Cuando otel_enabled es true, debes configurar otel_exporter_otlp_endpoint y otel_exporter_otlp_headers."
+    }
   }
 
   depends_on = [

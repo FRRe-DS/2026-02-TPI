@@ -113,6 +113,26 @@ Obtené los valores directamente con `terraform output`:
 
 ---
 
+## Observabilidad en Azure (Grafana Cloud vía OpenTelemetry)
+
+El Container App de M3 puede exportar trazas, métricas (HTTP, JVM e histogramas de negocio) y logs directamente a **Grafana Cloud** activando el OpenTelemetry Java Agent embebido en la imagen (`main`):
+
+1. Asegurate de que la imagen publicada en ACR corresponda a `main` (donde el `Dockerfile` incluye `/opt/otel/opentelemetry-javaagent.jar`).
+2. En `infra/terraform/terraform.tfvars`, agregá:
+
+```hcl
+otel_enabled                = true
+otel_service_name           = "m3-drivers-vehicles"
+otel_exporter_otlp_endpoint = "https://otlp-gateway-prod-sa-east-1.grafana.net/otlp"
+otel_exporter_otlp_headers  = "Authorization=Basic%20<BASE64_INSTANCE_ID_Y_TOKEN>"
+```
+
+3. Aplicá los cambios con `terraform apply`. Terraform crea el secret `otel-otlp-headers` en Azure Container Apps e inyecta las variables `JAVA_TOOL_OPTIONS` y `OTEL_*` en `ca-<project>-<env>-app`.
+
+*(Nota: sin OpenTelemetry Collector aparte, el gauge SQL `m3.drivers.available` no se exporta; el resto de trazas, métricas y logs sí llegan directo a Grafana Cloud.)*
+
+---
+
 ## Eliminar el entorno (evitar costos)
 
 Cuando no necesites el entorno activo en Azure:
