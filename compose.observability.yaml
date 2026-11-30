@@ -10,7 +10,10 @@ services:
       OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
       OTEL_TRACES_EXPORTER: otlp
       OTEL_METRICS_EXPORTER: otlp
-      OTEL_LOGS_EXPORTER: none
+      # El agente captura los logs de Logback y los envía por OTLP con trace_id/span_id.
+      # La consola se mantiene (docker logs) y además muestra trace_id para correlacionar.
+      OTEL_LOGS_EXPORTER: otlp
+      LOGGING_PATTERN_LEVEL: '%5p [trace_id=%X{trace_id} span_id=%X{span_id}]'
       OTEL_METRIC_EXPORT_INTERVAL: '30000'
       OTEL_TRACES_SAMPLER: parentbased_always_on
     depends_on:

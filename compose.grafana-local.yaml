@@ -1,4 +1,4 @@
-# Stack de Observabilidad 100% Local (Prometheus + Tempo + Grafana OSS) sin secretos de Cloud.
+# Stack de Observabilidad 100% Local (Prometheus + Tempo + Loki + Grafana OSS) sin secretos de Cloud.
 # Uso:
 #   docker compose --env-file .env.observability.local \
 #     -f compose.yaml -f compose.observability.yaml -f compose.grafana-local.yaml up -d --build
@@ -22,6 +22,8 @@ services:
       - ./observability/local-stack/collector-local-stack.yaml:/etc/otelcol-contrib/local-stack.yaml:ro
     depends_on:
       tempo:
+        condition: service_started
+      loki:
         condition: service_started
 
   prometheus:
@@ -52,6 +54,18 @@ services:
       - m3_tempo_data:/var/tempo
     ports:
       - "127.0.0.1:3200:3200"
+    networks:
+      - m3_network
+
+  loki:
+    image: grafana/loki:3.3.2
+    container_name: m3_loki_local
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./observability/local-stack/loki.yaml:/etc/loki/loki.yaml:ro
+      - m3_loki_data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
     networks:
       - m3_network
 
@@ -96,6 +110,8 @@ services:
         condition: service_started
       tempo:
         condition: service_started
+      loki:
+        condition: service_started
       grafana-image-renderer:
         condition: service_started
     networks:
@@ -106,5 +122,7 @@ volumes:
     name: m3_prometheus_data
   m3_tempo_data:
     name: m3_tempo_data
+  m3_loki_data:
+    name: m3_loki_data
   m3_grafana_data:
     name: m3_grafana_data

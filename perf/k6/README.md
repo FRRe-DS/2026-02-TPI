@@ -28,7 +28,7 @@ Con Docker Desktop abierto, desde la raíz de `2026-02-TPI`:
 bash perf/k6/preparar-local.sh
 ```
 
-Esto levanta `M3 + PostgreSQL + Keycloak + OTel Collector + Prometheus + Tempo + Grafana` y deja listo el conductor semilla `DISPONIBLE`.
+Esto levanta `M3 + PostgreSQL + Keycloak + OTel Collector + Prometheus + Tempo + Loki + Grafana` y deja listo el conductor semilla `DISPONIBLE`.
 
 ### 2. Ejecutar las pruebas `k6`
 - **Validación rápida de humo (35 s):**
@@ -47,5 +47,6 @@ Esto levanta `M3 + PostgreSQL + Keycloak + OTel Collector + Prometheus + Tempo +
 
 ### 3. Ver resultados en Grafana Local y en archivos
 1. **Reportes listos para el informe:** Abrí `perf/k6/resultados/<escenario>-resumen.md` (tablas Markdown listas) y `<escenario>-resumen.json`.
-2. **Dashboard en Grafana Local:** Abrí en el navegador **[http://localhost:3001](http://localhost:3001)** (no pide contraseña; entra directo al dashboard **M3 · Grupo 02 · Conductores y Vehículos** con las 3 métricas de negocio, RPS HTTP, p95, CPU y Memoria JVM).
+2. **Dashboard en Grafana Local:** Abrí en el navegador **[http://localhost:3001](http://localhost:3001)** (no pide contraseña; entra directo al dashboard **M3 · Grupo 02 · Conductores y Vehículos** con las 3 métricas de negocio, RPS HTTP, p95, CPU, Memoria JVM y paneles de logs).
 3. **Trazas distribuidas (HTTP + SQL) en Tempo:** En `http://localhost:3001/explore`, elegí el datasource **Tempo (M3 Local)** y ejecutá `{ resource.service.name = "m3-drivers-vehicles" }` en la pestaña **Search / TraceQL** para inspeccionar los spans JDBC de cada alta o cambio de estado.
+4. **Logs en Loki:** En `http://localhost:3001/explore`, elegí **Loki (M3 Local)** y ejecutá `{service_name="m3-drivers-vehicles"} | severity_text=~"WARN|ERROR"`. Cada línea trae el enlace **Ver traza en Tempo**; desde un span, **Logs for this span** hace el camino inverso.

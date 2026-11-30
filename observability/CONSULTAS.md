@@ -101,4 +101,40 @@ Para una operación concreta, seleccionar Trace ID y pegar el ID guardado en ope
 
 Trazas verificadas: alta `82476cde9886429493cc5a9c910af601` (201, 18 spans) y disponibilidad `018610a47a63426c81dfff64af3ab9e2` (202, 43 spans). Hora local del 23/11/2026: 20:51:49 y 20:53:10 respectivamente (America/Buenos_Aires). Ampliar a ese intervalo al retomarlas; pueden caducar por retención. Los screenshots locales conservan la evidencia histórica. La duración HTTP de una traza y el histograma de negocio tienen límites distintos y no deben suponerse idénticos.
 
-[Prometheus: funciones](https://prometheus.io/docs/prometheus/latest/querying/functions/). [Tempo: editor](https://grafana.com/docs/grafana/latest/datasources/tempo/query-editor/).
+## Loki (logs)
+
+Fuente: Loki del stack (Cloud: `grafanacloud-<stack>-logs`; local: `Loki (M3 Local)`). `service_name` es label; `trace_id`, `span_id` y `severity_text` son structured metadata, por eso se filtran después de `|`.
+
+Todos los logs del servicio:
+
+```logql
+{service_name="m3-drivers-vehicles"}
+```
+
+Sólo advertencias y errores:
+
+```logql
+{service_name="m3-drivers-vehicles"} | severity_text=~"WARN|ERROR"
+```
+
+Logs de una traza concreta (pegar el Trace ID de Tempo):
+
+```logql
+{service_name="m3-drivers-vehicles"} | trace_id="82476cde9886429493cc5a9c910af601"
+```
+
+Volumen por nivel (panel *Logs por nivel*):
+
+```logql
+sum by (severity_text) (count_over_time({service_name="m3-drivers-vehicles"} [1m]))
+```
+
+Un error no controlado por `correlationId` (el valor que devuelve la respuesta de error):
+
+```logql
+{service_name="m3-drivers-vehicles"} |= "correlationId=<valor>"
+```
+
+Bajo k6, los timeouts del cliente (status 0) no generan logs ni 5xx en el servidor: si el panel de ERROR queda vacío mientras k6 marca errores, el problema es de saturación/espera, no de excepciones.
+
+[Prometheus: funciones](https://prometheus.io/docs/prometheus/latest/querying/functions/). [Tempo: editor](https://grafana.com/docs/grafana/latest/datasources/tempo/query-editor/). [LogQL](https://grafana.com/docs/loki/latest/query/).
