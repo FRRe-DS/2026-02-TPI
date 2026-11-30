@@ -7,7 +7,7 @@ JOIN public.availability_intents a ON a.driver_id = d.id
 JOIN public.vehicles v ON v.id = a.vehicle_id AND v.driver_id = d.id
 WHERE d.qualification_status = 'APPROVED'
   AND v.qualification_status = 'APPROVED'
-  AND a.connected AND a.available AND a.status = 'APPLIED'
+  AND a.connected AND a.available AND NOT a.occupied AND a.status = 'APPLIED'
   AND a.applied_version = a.desired_version
   -- La aprobación histórica no basta si la documentación ya venció.
   AND EXISTS (

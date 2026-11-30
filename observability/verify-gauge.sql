@@ -30,7 +30,9 @@ BEGIN
   IF (SELECT value FROM observability.available_drivers) <> baseline THEN RAISE EXCEPTION 'Incluyó versión no aplicada'; END IF;
   UPDATE availability_intents SET desired_version=1,available=false WHERE driver_id=d;
   IF (SELECT value FROM observability.available_drivers) <> baseline THEN RAISE EXCEPTION 'Incluyó no disponible'; END IF;
-  UPDATE availability_intents SET available=true WHERE driver_id=d;
+  UPDATE availability_intents SET available=true,occupied=true WHERE driver_id=d;
+  IF (SELECT value FROM observability.available_drivers) <> baseline THEN RAISE EXCEPTION 'Incluyó ocupado'; END IF;
+  UPDATE availability_intents SET occupied=false WHERE driver_id=d;
   UPDATE documents SET valid_until=now()-interval '1 hour' WHERE id=l;
   IF (SELECT value FROM observability.available_drivers) <> baseline THEN RAISE EXCEPTION 'Incluyó licencia vencida'; END IF;
   UPDATE documents SET valid_until=now()+interval '1 day' WHERE id=l;

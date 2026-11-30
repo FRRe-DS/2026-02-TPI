@@ -127,4 +127,13 @@ class DriverMetricsAspectTest {
             assertTrue(metric.getHistogramData().getPoints().stream().allMatch(p -> p.getCount() == 1));
         }
     }
+
+    @Test void pointcutMatchesUpdateDriverStateServiceExecute() throws NoSuchMethodException {
+        var pointcut = new org.springframework.aop.aspectj.AspectJExpressionPointcut();
+        pointcut.setExpression("execution(public * ar.edu.utn.frre.m3.application.usecase.RequestAvailabilityService.execute(..))"
+                + " || execution(public * ar.edu.utn.frre.m3.application.usecase.UpdateDriverStateService.execute(..))");
+        var method = ar.edu.utn.frre.m3.application.usecase.UpdateDriverStateService.class
+                .getMethod("execute", ar.edu.utn.frre.m3.application.usecase.UpdateDriverStateCommand.class);
+        assertTrue(pointcut.matches(method, ar.edu.utn.frre.m3.application.usecase.UpdateDriverStateService.class));
+    }
 }

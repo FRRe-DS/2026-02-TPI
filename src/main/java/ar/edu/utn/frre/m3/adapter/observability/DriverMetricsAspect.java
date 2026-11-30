@@ -41,7 +41,8 @@ public class DriverMetricsAspect {
         return measure(invocation, registration);
     }
 
-    @Around("execution(public * ar.edu.utn.frre.m3.application.usecase.RequestAvailabilityService.execute(..))")
+    @Around("execution(public * ar.edu.utn.frre.m3.application.usecase.RequestAvailabilityService.execute(..))"
+            + " || execution(public * ar.edu.utn.frre.m3.application.usecase.UpdateDriverStateService.execute(..))")
     public Object operationalUpdate(ProceedingJoinPoint invocation) throws Throwable {
         return measure(invocation, operationalUpdate);
     }

@@ -1,0 +1,5 @@
+.env.k6
+resultados/*.json
+resultados/*.md
+resultados/*.csv
+!resultados/.gitkeep
