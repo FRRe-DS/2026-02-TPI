@@ -1,20 +1,18 @@
 package ar.edu.utn.frre.m3.application.usecase;
 
-import ar.edu.utn.frre.m3.application.port.AuditLogRepository;
 import ar.edu.utn.frre.m3.application.port.AvailabilityIntentRepository;
 import ar.edu.utn.frre.m3.application.port.DriverRepository;
 import ar.edu.utn.frre.m3.application.port.IdempotencyRepository;
-import ar.edu.utn.frre.m3.domain.IdempotencyRecord;
-import ar.edu.utn.frre.m3.application.port.OutboxRepository;
 import ar.edu.utn.frre.m3.application.port.UnitOfWork;
+import ar.edu.utn.frre.m3.application.port.VehicleRepository;
 import ar.edu.utn.frre.m3.domain.AvailabilityIntent;
+import ar.edu.utn.frre.m3.domain.Driver;
+import ar.edu.utn.frre.m3.domain.IdempotencyRecord;
 import ar.edu.utn.frre.m3.domain.IntentStatus;
 import ar.edu.utn.frre.m3.domain.exception.DriverNotFoundException;
 import ar.edu.utn.frre.m3.domain.exception.DriverNotQualifiedException;
 import ar.edu.utn.frre.m3.domain.exception.IdempotencyConflictException;
-import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -23,6 +21,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -31,263 +32,192 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * Unit tests for {@link RequestAvailabilityService} (HU-10).
+ * Pruebas de {@link RequestAvailabilityService} (HU-10, puerta original).
  *
- * <p>Verifies:
- * <ul>
- *   <li>Idempotency replay on identical key+hash.</li>
- *   <li>409 Conflict on same key + different hash.</li>
- *   <li>404 when driver not found.</li>
- *   <li>422 when driver is not APPROVED.</li>
- *   <li>422 when vehicle does not belong to driver or is not APPROVED.</li>
- *   <li>Happy path creates intent in PENDING state and calls outbox/audit.</li>
- *   <li>Happy path updates existing intent (increments desiredVersion).</li>
- *   <li>All four ports called within a single transaction.</li>
- * </ul>
+ * <p>Esta puerta conserva su idempotencia y sus errores propios, y le pasa el cambio de estado a
+ * {@link UpdateDriverStateService} (la misma lógica que "Quedar disponible", hallazgo E4). Que esa lógica libere
+ * OCUPADO, acepte CONECTADO siempre y no mire documentos se prueba de punta a punta en
+ * {@code M4AvailabilitySyncFlowTest}.
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("RequestAvailabilityService — use case tests")
+@DisplayName("RequestAvailabilityService — puerta original de HU-10")
 class RequestAvailabilityServiceTest {
 
-    @Mock DriverRepository driverRepository;
-    @Mock AvailabilityIntentRepository intentRepository;
-    @Mock AuditLogRepository auditLogRepository;
-    @Mock OutboxRepository outboxRepository;
-    @Mock IdempotencyRepository idempotencyRepository;
-    @Mock UnitOfWork unitOfWork;
+    @Mock DriverRepository drivers;
+    @Mock AvailabilityIntentRepository intents;
+    @Mock VehicleRepository vehicles;
+    @Mock IdempotencyRepository idempotency;
+    @Mock UnitOfWork transactions;
+    @Mock UpdateDriverStateService state;
 
-    private static final Instant FIXED_NOW = Instant.parse("2026-10-10T21:00:00Z");
-    private final Clock fixedClock = Clock.fixed(FIXED_NOW, ZoneId.of("UTC"));
-
-    private RequestAvailabilityService service;
-
+    private static final Instant NOW = Instant.parse("2026-12-01T12:00:00Z");
     private static final UUID DRIVER_ID = UUID.randomUUID();
     private static final UUID VEHICLE_ID = UUID.randomUUID();
     private static final String PRINCIPAL = "driver:" + DRIVER_ID;
     private static final String IDEM_KEY = "test-idem-key-001";
     private static final String REQUEST_HASH = "aabbcc112233";
     private static final String CORRELATION_ID = "corr-001";
+    private static final String PATH = "/api/v1/drivers/" + DRIVER_ID + "/availability-intent";
+
+    private RequestAvailabilityService service;
 
     @BeforeEach
     void setUp() {
-        service = new RequestAvailabilityService(
-                driverRepository, intentRepository, auditLogRepository,
-                outboxRepository, idempotencyRepository, unitOfWork, fixedClock);
+        service = new RequestAvailabilityService(drivers, intents, vehicles, idempotency, transactions, state);
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    // Helpers
-    // ────────────────────────────────────────────────────────────────────────
-
-    private RequestAvailabilityCommand buildCommand(boolean connected, boolean available) {
-        return new RequestAvailabilityCommand(
-                DRIVER_ID, VEHICLE_ID, connected, available,
-                IDEM_KEY, REQUEST_HASH, PRINCIPAL, CORRELATION_ID);
+    private static RequestAvailabilityCommand command(boolean connected, boolean available) {
+        return new RequestAvailabilityCommand(DRIVER_ID, VEHICLE_ID, connected, available, IDEM_KEY, REQUEST_HASH, PRINCIPAL, CORRELATION_ID);
     }
 
-    /** Makes UnitOfWork execute the supplier inline (simulating a transaction). */
     @SuppressWarnings("unchecked")
-    private void mockTransactionExecutesInline() {
-        when(unitOfWork.executeInTransaction(any(Supplier.class)))
-                .thenAnswer(inv -> ((Supplier<?>) inv.getArgument(0)).get());
+    private void transactionRunsInline() {
+        when(transactions.executeInTransaction(any(Supplier.class))).thenAnswer(inv -> ((Supplier<?>) inv.getArgument(0)).get());
     }
 
-    private AvailabilityIntent buildIntent() {
-        return AvailabilityIntent.create(DRIVER_ID, VEHICLE_ID, true, true, FIXED_NOW);
+    private void driverExists() {
+        when(drivers.findByIdWithPessimisticLock(DRIVER_ID)).thenReturn(Optional.of(mock(Driver.class)));
     }
-
-    // ────────────────────────────────────────────────────────────────────────
-    // Idempotency
-    // ────────────────────────────────────────────────────────────────────────
 
     @Nested
-    @DisplayName("Idempotency")
-    class IdempotencyTests {
+    @DisplayName("Validaciones previas")
+    class Validations {
 
         @Test
-        @DisplayName("replays response when same key+hash found")
-        void replayOnSameKeyAndHash() {
-            IdempotencyRecord record = new IdempotencyRecord(
-                    PRINCIPAL, "PUT",
-                    "/api/v1/drivers/" + DRIVER_ID + "/availability-intent",
-                    IDEM_KEY, REQUEST_HASH, 202, null);
-            when(idempotencyRepository.findByKey(any(), any(), any(), any()))
-                    .thenReturn(Optional.of(record));
+        @DisplayName("400 si la Idempotency-Key es demasiado corta")
+        void shortIdempotencyKey() {
+            var cmd = new RequestAvailabilityCommand(DRIVER_ID, VEHICLE_ID, true, true, "corta", REQUEST_HASH, PRINCIPAL, CORRELATION_ID);
 
-            AvailabilityIntent intent = buildIntent();
-            when(intentRepository.findByDriverId(DRIVER_ID)).thenReturn(Optional.of(intent));
+            assertThatThrownBy(() -> service.execute(cmd)).isInstanceOf(IllegalArgumentException.class);
+            verifyNoInteractions(transactions, state);
+        }
 
-            RequestAvailabilityResult result = service.execute(buildCommand(true, true));
+        @Test
+        @DisplayName("400 si pide disponible sin estar conectado")
+        void availableWithoutConnected() {
+            assertThatThrownBy(() -> service.execute(command(false, true)))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("conectado");
+            verifyNoInteractions(transactions, state);
+        }
+
+        @Test
+        @DisplayName("404 si el conductor no existe")
+        void driverNotFound() {
+            transactionRunsInline();
+            when(drivers.findByIdWithPessimisticLock(DRIVER_ID)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.execute(command(true, true))).isInstanceOf(DriverNotFoundException.class);
+            verifyNoInteractions(state);
+        }
+
+        @Test
+        @DisplayName("422 si el vehículo no es del conductor, sin cambiar el estado")
+        void vehicleNotOwned() {
+            transactionRunsInline();
+            driverExists();
+            when(idempotency.findByKey(PRINCIPAL, "PUT", PATH, IDEM_KEY)).thenReturn(Optional.empty());
+            when(vehicles.existsByIdAndDriverId(VEHICLE_ID, DRIVER_ID)).thenReturn(false);
+
+            assertThatThrownBy(() -> service.execute(command(true, true)))
+                    .isInstanceOf(DriverNotQualifiedException.class).hasMessageContaining("no pertenece");
+            verifyNoInteractions(state);
+            verify(idempotency, never()).save(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Idempotencia")
+    class Idempotency {
+
+        @BeforeEach
+        void driverLocked() {
+            transactionRunsInline();
+            driverExists();
+        }
+
+        @Test
+        @DisplayName("misma clave y mismo pedido: devuelve la respuesta guardada sin cambiar el estado")
+        void replaySameKeyAndHash() {
+            UUID intentId = UUID.randomUUID();
+            var record = new IdempotencyRecord(PRINCIPAL, "PUT", PATH, IDEM_KEY, REQUEST_HASH, 202,
+                    intentId + "|" + VEHICLE_ID + "|true|true|PENDING|3|" + NOW);
+            when(idempotency.findByKey(PRINCIPAL, "PUT", PATH, IDEM_KEY)).thenReturn(Optional.of(record));
+
+            RequestAvailabilityResult result = service.execute(command(true, true));
+
+            assertThat(result.fromCache()).isTrue();
+            assertThat(result.intentId()).isEqualTo(intentId);
+            assertThat(result.desiredVersion()).isEqualTo(3L);
+            verifyNoInteractions(state);
+            verify(idempotency, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("registro viejo sin respuesta guardada: devuelve la intención actual")
+        void replayLegacyRecordWithoutBody() {
+            var record = new IdempotencyRecord(PRINCIPAL, "PUT", PATH, IDEM_KEY, REQUEST_HASH, 202, null);
+            when(idempotency.findByKey(PRINCIPAL, "PUT", PATH, IDEM_KEY)).thenReturn(Optional.of(record));
+            when(intents.findByDriverId(DRIVER_ID)).thenReturn(Optional.of(AvailabilityIntent.create(DRIVER_ID, VEHICLE_ID, true, true, NOW)));
+
+            RequestAvailabilityResult result = service.execute(command(true, true));
 
             assertThat(result.fromCache()).isTrue();
             assertThat(result.driverId()).isEqualTo(DRIVER_ID);
-            // No driver validation or transaction should occur
-            verifyNoInteractions(driverRepository, unitOfWork);
+            verifyNoInteractions(state);
         }
 
         @Test
-        @DisplayName("throws IdempotencyConflictException when same key with different hash")
+        @DisplayName("misma clave con otro pedido: 409")
         void conflictOnDifferentHash() {
-            IdempotencyRecord record = new IdempotencyRecord(
-                    PRINCIPAL, "PUT",
-                    "/api/v1/drivers/" + DRIVER_ID + "/availability-intent",
-                    IDEM_KEY, "different-hash", 202, null);
-            when(idempotencyRepository.findByKey(any(), any(), any(), any()))
-                    .thenReturn(Optional.of(record));
+            var record = new IdempotencyRecord(PRINCIPAL, "PUT", PATH, IDEM_KEY, "otro-hash", 202, null);
+            when(idempotency.findByKey(PRINCIPAL, "PUT", PATH, IDEM_KEY)).thenReturn(Optional.of(record));
 
-            assertThatThrownBy(() -> service.execute(buildCommand(true, true)))
-                    .isInstanceOf(IdempotencyConflictException.class)
-                    .hasMessageContaining(IDEM_KEY);
-
-            verifyNoInteractions(driverRepository, unitOfWork);
+            assertThatThrownBy(() -> service.execute(command(true, true)))
+                    .isInstanceOf(IdempotencyConflictException.class).hasMessageContaining(IDEM_KEY);
+            verifyNoInteractions(state);
         }
     }
 
-    // ────────────────────────────────────────────────────────────────────────
-    // Driver validation
-    // ────────────────────────────────────────────────────────────────────────
-
     @Nested
-    @DisplayName("Driver validation")
-    class DriverValidationTests {
+    @DisplayName("Cambio de estado con la lógica de \"Quedar disponible\"")
+    class StateChange {
 
         @BeforeEach
-        void noIdempotencyRecord() {
-            when(idempotencyRepository.findByKey(any(), any(), any(), any()))
-                    .thenReturn(Optional.empty());
+        void newRequestForOwnVehicle() {
+            transactionRunsInline();
+            driverExists();
+            when(idempotency.findByKey(PRINCIPAL, "PUT", PATH, IDEM_KEY)).thenReturn(Optional.empty());
+            when(vehicles.existsByIdAndDriverId(VEHICLE_ID, DRIVER_ID)).thenReturn(true);
         }
 
-        @Test
-        @DisplayName("throws DriverNotFoundException when driver does not exist")
-        void driverNotFound() {
-            when(driverRepository.existsById(DRIVER_ID)).thenReturn(false);
+        @ParameterizedTest(name = "connected={0}, available={1} → {2}")
+        @CsvSource({"true,true,DISPONIBLE", "true,false,CONECTADO", "false,false,DESCONECTADO"})
+        @DisplayName("traduce connected/available al estado del contrato y guarda la respuesta")
+        void translatesFlagsToContractState(boolean connected, boolean available, String estado) {
+            var intent = AvailabilityIntent.create(DRIVER_ID, VEHICLE_ID, connected, available, NOW);
+            when(intents.findByDriverId(DRIVER_ID)).thenReturn(Optional.of(intent));
 
-            assertThatThrownBy(() -> service.execute(buildCommand(true, true)))
-                    .isInstanceOf(DriverNotFoundException.class);
+            RequestAvailabilityResult result = service.execute(command(connected, available));
 
-            verifyNoInteractions(unitOfWork);
-        }
-
-        @Test
-        @DisplayName("throws DriverNotQualifiedException when driver is not APPROVED")
-        void driverNotApproved() {
-            when(driverRepository.existsById(DRIVER_ID)).thenReturn(true);
-            when(driverRepository.isApproved(DRIVER_ID)).thenReturn(false);
-
-            assertThatThrownBy(() -> service.execute(buildCommand(true, true)))
-                    .isInstanceOf(DriverNotQualifiedException.class)
-                    .hasMessageContaining("APPROVED");
-
-            verifyNoInteractions(unitOfWork);
-        }
-
-        @Test
-        @DisplayName("throws DriverNotQualifiedException when vehicle not owned/approved")
-        void vehicleNotOwned() {
-            when(driverRepository.existsById(DRIVER_ID)).thenReturn(true);
-            when(driverRepository.isApproved(DRIVER_ID)).thenReturn(true);
-            when(driverRepository.hasOwnQualifiedVehicle(DRIVER_ID, VEHICLE_ID)).thenReturn(false);
-
-            assertThatThrownBy(() -> service.execute(buildCommand(true, true)))
-                    .isInstanceOf(DriverNotQualifiedException.class)
-                    .hasMessageContaining("Vehicle");
-
-            verifyNoInteractions(unitOfWork);
-        }
-    }
-
-    // ────────────────────────────────────────────────────────────────────────
-    // Happy path — create
-    // ────────────────────────────────────────────────────────────────────────
-
-    @Nested
-    @DisplayName("Happy path")
-    class HappyPathTests {
-
-        @BeforeEach
-        void setupDriverValidation() {
-            when(idempotencyRepository.findByKey(any(), any(), any(), any()))
-                    .thenReturn(Optional.empty());
-            when(driverRepository.existsById(DRIVER_ID)).thenReturn(true);
-            mockTransactionExecutesInline();
-        }
-
-        @Test
-        @DisplayName("creates new intent in PENDING status with version=1")
-        void createNewIntent() {
-            when(driverRepository.isApproved(DRIVER_ID)).thenReturn(true);
-            when(driverRepository.hasOwnQualifiedVehicle(DRIVER_ID, VEHICLE_ID)).thenReturn(true);
-            when(intentRepository.findByDriverId(DRIVER_ID)).thenReturn(Optional.empty());
-            AvailabilityIntent saved = buildIntent();
-            when(intentRepository.save(any())).thenReturn(saved);
-
-            RequestAvailabilityResult result = service.execute(buildCommand(true, true));
-
+            var sent = ArgumentCaptor.forClass(UpdateDriverStateCommand.class);
+            verify(state).change(sent.capture());
+            assertThat(sent.getValue()).isEqualTo(new UpdateDriverStateCommand(DRIVER_ID, estado, true, VEHICLE_ID,
+                    null, null, PRINCIPAL, CORRELATION_ID));
+            var saved = ArgumentCaptor.forClass(IdempotencyRecord.class);
+            verify(idempotency).save(saved.capture());
+            assertThat(saved.getValue().getResponseBody()).startsWith(intent.getId() + "|" + VEHICLE_ID + "|" + connected + "|" + available);
             assertThat(result.fromCache()).isFalse();
-            assertThat(result.status()).isEqualTo(IntentStatus.PENDING);
-            assertThat(result.connected()).isTrue();
-            assertThat(result.available()).isTrue();
-            assertThat(result.desiredVersion()).isEqualTo(1L);
-
-            // Verify all four ports were called inside transaction
-            verify(intentRepository).save(any());
-            verify(auditLogRepository).append(eq("AvailabilityIntent"), any(), eq("CREATE_INTENT"),
-                    eq(PRINCIPAL), eq(CORRELATION_ID), anyString());
-            verify(outboxRepository).enqueue(any(), eq(CORRELATION_ID));
-            verify(idempotencyRepository).save(any(IdempotencyRecord.class));
-        }
-
-        @Test
-        @DisplayName("updates existing intent and increments desiredVersion")
-        void updateExistingIntent() {
-            when(driverRepository.isApproved(DRIVER_ID)).thenReturn(true);
-            when(driverRepository.hasOwnQualifiedVehicle(DRIVER_ID, VEHICLE_ID)).thenReturn(true);
-            AvailabilityIntent existing = buildIntent();
-            when(intentRepository.findByDriverId(DRIVER_ID)).thenReturn(Optional.of(existing));
-            when(intentRepository.save(any())).thenReturn(existing);
-
-            RequestAvailabilityCommand cmd = new RequestAvailabilityCommand(
-                    DRIVER_ID, VEHICLE_ID, true, false,
-                    IDEM_KEY, REQUEST_HASH, PRINCIPAL, CORRELATION_ID);
-
-            RequestAvailabilityResult result = service.execute(cmd);
-
-            assertThat(result.fromCache()).isFalse();
-            assertThat(result.desiredVersion()).isEqualTo(2L);
-            assertThat(result.connected()).isTrue();
-            assertThat(result.available()).isFalse();
-
-            verify(auditLogRepository).append(eq("AvailabilityIntent"), any(),
-                    eq("UPDATE_INTENT"), any(), any(), anyString());
-        }
-
-        @Test
-        @DisplayName("result status is always PENDING after use case execution")
-        void resultStatusIsPending() {
-            when(driverRepository.isApproved(DRIVER_ID)).thenReturn(true);
-            when(driverRepository.hasOwnQualifiedVehicle(DRIVER_ID, VEHICLE_ID)).thenReturn(true);
-            when(intentRepository.findByDriverId(DRIVER_ID)).thenReturn(Optional.empty());
-            AvailabilityIntent saved = buildIntent();
-            when(intentRepository.save(any())).thenReturn(saved);
-
-            RequestAvailabilityResult result = service.execute(buildCommand(true, true));
-
+            assertThat(result.intentId()).isEqualTo(intent.getId());
             assertThat(result.status()).isEqualTo(IntentStatus.PENDING);
         }
 
         @Test
-        @DisplayName("persists connected=false, available=false without error")
-        void disconnected_persistsCorrectly() {
-            when(intentRepository.findByDriverId(DRIVER_ID)).thenReturn(Optional.empty());
-            AvailabilityIntent saved =
-                AvailabilityIntent.create(DRIVER_ID, VEHICLE_ID, false, false, FIXED_NOW);
-            when(intentRepository.save(any())).thenReturn(saved);
+        @DisplayName("si la lógica común lo rechaza (422), no guarda la respuesta")
+        void rejectionIsNotRemembered() {
+            doThrow(new DriverNotQualifiedException(DRIVER_ID, "no habilitado")).when(state).change(any());
 
-            RequestAvailabilityResult result = service.execute(buildCommand(false, false));
-
-            assertThat(result.connected()).isFalse();
-            assertThat(result.available()).isFalse();
-            verify(driverRepository,never()).isApproved(any());
+            assertThatThrownBy(() -> service.execute(command(true, true))).isInstanceOf(DriverNotQualifiedException.class);
+            verify(idempotency, never()).save(any());
         }
     }
 }

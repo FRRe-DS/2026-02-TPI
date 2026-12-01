@@ -1,209 +1,112 @@
 package ar.edu.utn.frre.m3.application.usecase;
 
-import ar.edu.utn.frre.m3.application.port.AuditLogRepository;
 import ar.edu.utn.frre.m3.application.port.AvailabilityIntentRepository;
 import ar.edu.utn.frre.m3.application.port.DriverRepository;
 import ar.edu.utn.frre.m3.application.port.IdempotencyRepository;
-import ar.edu.utn.frre.m3.domain.IdempotencyRecord;
-import ar.edu.utn.frre.m3.application.port.OutboxRepository;
 import ar.edu.utn.frre.m3.application.port.UnitOfWork;
+import ar.edu.utn.frre.m3.application.port.VehicleRepository;
 import ar.edu.utn.frre.m3.domain.AvailabilityIntent;
+import ar.edu.utn.frre.m3.domain.IdempotencyRecord;
 import ar.edu.utn.frre.m3.domain.IntentStatus;
 import ar.edu.utn.frre.m3.domain.exception.DriverNotFoundException;
 import ar.edu.utn.frre.m3.domain.exception.DriverNotQualifiedException;
 import ar.edu.utn.frre.m3.domain.exception.IdempotencyConflictException;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
- * Application service that implements {@link RequestAvailabilityUseCase} (HU-10).
+ * HU-10 · Puerta original para pedir disponibilidad: la pantalla "Disponibilidad" ({@code /ui/availability}) y
+ * {@code PUT /api/v1/drivers/{driverId}/availability-intent} (202).
  *
- * <h2>Flow</h2>
- * <pre>
- * 1. Idempotency check  — replay cached response if same key+hash; 409 on key+different-hash.
- * 2. Driver validation  — 404 if not found; 422 if not approved or lacks own qualified vehicle.
- * 3. Domain operation   — create new intent or update existing one.
- * 4. Atomic transaction — persist intent + audit entry + outbox entry + idempotency record.
- * 5. Return 202 result  — worker will deliver the outbox entry to M4 asynchronously.
- * </pre>
+ * <p>Conserva lo propio de esta puerta: la {@code Idempotency-Key}, la respuesta guardada para repetirla, el 422 si el
+ * vehículo no es del conductor y el 400 si pide disponible sin estar conectado. El cambio de estado lo decide
+ * {@link UpdateDriverStateService}, el mismo que usa el botón "Quedar disponible" y el {@code PATCH /estado}
+ * (contrato M3 2.0.0, hallazgo E4):
+ * <ul>
+ *   <li>{@code connected=false} → DESCONECTADO; {@code connected=true, available=false} → CONECTADO (se aceptan siempre).</li>
+ *   <li>{@code connected=true, available=true} → DISPONIBLE: exige habilitación y vehículo aprobados
+ *       ({@link DispatchQualification}); si estaba OCUPADO, lo libera.</li>
+ * </ul>
+ * Ese servicio sube la versión del conductor, audita y encola el aviso a M4 sólo si algo cambió.
  *
- * <p>This class has <strong>no Spring, JPA or HTTP dependencies</strong>. It is wired
- * as a plain bean in {@code ApplicationUseCaseConfig}.
+ * <p>Sin dependencias de Spring, JPA ni HTTP; se arma en {@code ApplicationUseCaseConfig}.
  */
 public class RequestAvailabilityService implements RequestAvailabilityUseCase {
 
-    private final DriverRepository driverRepository;
-    private final AvailabilityIntentRepository intentRepository;
-    private final AuditLogRepository auditLogRepository;
-    private final OutboxRepository outboxRepository;
-    private final IdempotencyRepository idempotencyRepository;
-    private final UnitOfWork unitOfWork;
-    private final Clock clock;
-    private final ar.edu.utn.frre.m3.application.port.DocumentRepository documents;
-    private final ar.edu.utn.frre.m3.application.port.VehicleRepository vehicles;
+    private final DriverRepository drivers;
+    private final AvailabilityIntentRepository intents;
+    private final VehicleRepository vehicles;
+    private final IdempotencyRepository idempotency;
+    private final UnitOfWork transactions;
+    private final UpdateDriverStateService state;
 
-    public RequestAvailabilityService(
-            DriverRepository driverRepository,
-            AvailabilityIntentRepository intentRepository,
-            AuditLogRepository auditLogRepository,
-            OutboxRepository outboxRepository,
-            IdempotencyRepository idempotencyRepository,
-            UnitOfWork unitOfWork,
-            Clock clock) {
-
-        this(driverRepository,intentRepository,auditLogRepository,outboxRepository,idempotencyRepository,unitOfWork,clock,null,null);
+    public RequestAvailabilityService(DriverRepository drivers, AvailabilityIntentRepository intents, VehicleRepository vehicles,
+            IdempotencyRepository idempotency, UnitOfWork transactions, UpdateDriverStateService state) {
+        this.drivers = Objects.requireNonNull(drivers);
+        this.intents = Objects.requireNonNull(intents);
+        this.vehicles = Objects.requireNonNull(vehicles);
+        this.idempotency = Objects.requireNonNull(idempotency);
+        this.transactions = Objects.requireNonNull(transactions);
+        this.state = Objects.requireNonNull(state);
     }
-    public RequestAvailabilityService(DriverRepository driverRepository,AvailabilityIntentRepository intentRepository,
-            AuditLogRepository auditLogRepository,OutboxRepository outboxRepository,IdempotencyRepository idempotencyRepository,
-            UnitOfWork unitOfWork,Clock clock,ar.edu.utn.frre.m3.application.port.DocumentRepository documents,
-            ar.edu.utn.frre.m3.application.port.VehicleRepository vehicles) {
-        this.documents=documents;this.vehicles=vehicles;
-        this.driverRepository = Objects.requireNonNull(driverRepository);
-        this.intentRepository = Objects.requireNonNull(intentRepository);
-        this.auditLogRepository = Objects.requireNonNull(auditLogRepository);
-        this.outboxRepository = Objects.requireNonNull(outboxRepository);
-        this.idempotencyRepository = Objects.requireNonNull(idempotencyRepository);
-        this.unitOfWork = Objects.requireNonNull(unitOfWork);
-        this.clock = Objects.requireNonNull(clock);
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // Use-case entry point
-    // ─────────────────────────────────────────────────────────────────────────
 
     @Override
     public RequestAvailabilityResult execute(RequestAvailabilityCommand cmd) {
         Objects.requireNonNull(cmd, "command cannot be null");
-        if(cmd.idempotencyKey()==null || cmd.idempotencyKey().length()<16 || cmd.idempotencyKey().length()>128)
+        if (cmd.idempotencyKey() == null || cmd.idempotencyKey().length() < 16 || cmd.idempotencyKey().length() > 128)
             throw new IllegalArgumentException("Idempotency-Key debe tener entre 16 y 128 caracteres.");
-        if(documents==null) return executeLocked(cmd);
-        return unitOfWork.executeInTransaction(() -> {
-            var driver=driverRepository.findByIdWithPessimisticLock(cmd.driverId()).orElseThrow(() -> new DriverNotFoundException(cmd.driverId()));
-            var result=executeLocked(cmd);
-            if(!result.fromCache()) { driver.incrementVersion(); driverRepository.save(driver); }
-            return result;
+        if (!cmd.connected() && cmd.available())
+            throw new IllegalArgumentException("No se puede estar disponible sin estar conectado.");
+        // Todo en una transacción con el conductor bloqueado: el cambio y la respuesta guardada van juntos.
+        return transactions.executeInTransaction(() -> {
+            drivers.findByIdWithPessimisticLock(cmd.driverId()).orElseThrow(() -> new DriverNotFoundException(cmd.driverId()));
+            Optional<RequestAvailabilityResult> replay = replay(cmd);
+            if (replay.isPresent()) return replay.get();
+            if (!vehicles.existsByIdAndDriverId(cmd.vehicleId(), cmd.driverId()))
+                throw new DriverNotQualifiedException(cmd.driverId(), "El vehículo no pertenece al conductor.");
+
+            state.change(new UpdateDriverStateCommand(cmd.driverId(), estado(cmd), true, cmd.vehicleId(),
+                    null, null, cmd.principal(), cmd.correlationId()));
+
+            AvailabilityIntent intent = intents.findByDriverId(cmd.driverId()).orElseThrow(() -> new DriverNotFoundException(cmd.driverId()));
+            idempotency.save(new IdempotencyRecord(cmd.principal(), "PUT", path(cmd), cmd.idempotencyKey(), cmd.requestHash(), 202,
+                    intent.getId() + "|" + intent.getVehicleId() + "|" + intent.isConnected() + "|" + intent.isAvailable() + "|"
+                            + intent.getStatus() + "|" + intent.getDesiredVersion() + "|" + intent.getUpdatedAt()));
+            return toResult(intent, false);
         });
     }
-    private RequestAvailabilityResult executeLocked(RequestAvailabilityCommand cmd) {
 
-        // ── Step 1: Idempotency check (outside transaction — read-only) ──────
-        Optional<IdempotencyRecord> existing = idempotencyRepository.findByKey(
-                cmd.principal(),
-                "PUT",
-                "/api/v1/drivers/" + cmd.driverId() + "/availability-intent",
-                cmd.idempotencyKey());
-
-        if (existing.isPresent()) {
-            IdempotencyRecord record = existing.get();
-            if (!record.requestHash().equals(cmd.requestHash())) {
-                throw new IdempotencyConflictException(cmd.idempotencyKey());
-            }
-            if(!record.getPrincipal().equals(cmd.principal())) throw new IdempotencyConflictException(cmd.idempotencyKey());
-            if(!record.getResponseBody().isBlank()) {
-                String[] data=record.getResponseBody().split("\\|",-1);
-                return new RequestAvailabilityResult(java.util.UUID.fromString(data[0]),cmd.driverId(),java.util.UUID.fromString(data[1]),
-                    Boolean.parseBoolean(data[2]),Boolean.parseBoolean(data[3]),IntentStatus.valueOf(data[4]),Long.parseLong(data[5]),Instant.parse(data[6]),true);
-            }
-            // Legacy entries created before response snapshots were persisted.
-            return intentRepository
-                    .findByDriverId(cmd.driverId())
-                    .map(intent -> toResult(intent, true))
-                    .orElseThrow(() -> new DriverNotFoundException(cmd.driverId()));
-        }
-
-        // ── Step 2: Validate driver (pre-transaction, read-only) ─────────────
-        if (!driverRepository.existsById(cmd.driverId())) {
-            throw new DriverNotFoundException(cmd.driverId());
-        }
-        if ((cmd.connected() || cmd.available()) && !driverRepository.isApproved(cmd.driverId())) {
-            throw new DriverNotQualifiedException(cmd.driverId(),
-                    "Driver qualification status is not APPROVED");
-        }
-        if (vehicles!=null && !vehicles.existsByIdAndDriverId(cmd.vehicleId(),cmd.driverId()))
-            throw new DriverNotQualifiedException(cmd.driverId(),"El vehículo no pertenece al conductor.");
-        if ((cmd.connected() || cmd.available()) && !driverRepository.hasOwnQualifiedVehicle(cmd.driverId(), cmd.vehicleId())) {
-            throw new DriverNotQualifiedException(cmd.driverId(),
-                    "Vehicle " + cmd.vehicleId() + " does not belong to driver or is not APPROVED");
-        }
-
-        if(documents!=null && (cmd.connected() || cmd.available())) {
-            Instant checked=clock.instant();
-            var license=documents.findCurrentLicenseByDriverId(cmd.driverId()).orElse(null);
-            QualificationService.requireValid(license,checked,"licencia");
-            QualificationService.requireValid(documents.findCurrentByVehicleIdAndType(cmd.vehicleId(),ar.edu.utn.frre.m3.domain.DocumentType.INSURANCE).orElse(null),checked,"seguro");
-            QualificationService.requireValid(documents.findCurrentByVehicleIdAndType(cmd.vehicleId(),ar.edu.utn.frre.m3.domain.DocumentType.VEHICLE_REGISTRATION).orElse(null),checked,"cédula");
-            var vehicle=vehicles.findById(cmd.vehicleId()).orElseThrow();
-            if(license.getServiceTypes().stream().noneMatch(t->vehicle.getServiceTypes().contains(t.name())))
-                throw new DriverNotQualifiedException(cmd.driverId(),"La licencia no habilita el tipo de vehículo.");
-        }
-        // ── Step 3 + 4: Atomic transaction ───────────────────────────────────
-        Instant now = Instant.now(clock);
-        AvailabilityIntent savedIntent = unitOfWork.executeInTransaction(() -> {
-
-            // 3a. Create or update the domain intent
-            AvailabilityIntent intent = intentRepository
-                    .findByDriverId(cmd.driverId())
-                    .map(existing_ -> {
-                        existing_.update(cmd.vehicleId(), cmd.connected(), cmd.available(), now);
-                        return existing_;
-                    })
-                    .orElseGet(() -> AvailabilityIntent.create(
-                            cmd.driverId(), cmd.vehicleId(),
-                            cmd.connected(), cmd.available(), now));
-
-            // 3b. Persist intent
-            AvailabilityIntent persisted = intentRepository.save(intent);
-
-            // 3c. Audit entry
-            String operation = intent.getDesiredVersion() == 1 ? "CREATE_INTENT" : "UPDATE_INTENT";
-            auditLogRepository.append(
-                    "AvailabilityIntent",
-                    persisted.getId(),
-                    operation,
-                    cmd.principal(),
-                    cmd.correlationId(),
-                    "connected=" + cmd.connected() + ", available=" + cmd.available() +
-                    ", vehicleId=" + cmd.vehicleId() +
-                    ", desiredVersion=" + persisted.getDesiredVersion());
-
-            // 3d. Outbox entry (worker will call M4)
-            outboxRepository.enqueue(persisted, cmd.correlationId());
-
-            // 3e. Idempotency record
-            idempotencyRepository.save(new IdempotencyRecord(
-                    cmd.principal(),
-                    "PUT",
-                    "/api/v1/drivers/" + cmd.driverId() + "/availability-intent",
-                    cmd.idempotencyKey(),
-                    cmd.requestHash(),
-                    202,
-                    persisted.getId()+"|"+persisted.getVehicleId()+"|"+persisted.isConnected()+"|"+persisted.isAvailable()+"|"+
-                        persisted.getStatus()+"|"+persisted.getDesiredVersion()+"|"+persisted.getUpdatedAt()
-            ));
-
-            return persisted;
-        });
-
-        // ── Step 5: Return result ─────────────────────────────────────────────
-        return toResult(savedIntent, false);
+    static String estado(RequestAvailabilityCommand cmd) {
+        if (!cmd.connected()) return "DESCONECTADO";
+        return cmd.available() ? "DISPONIBLE" : "CONECTADO";
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // Helpers
-    // ─────────────────────────────────────────────────────────────────────────
+    /** Misma clave y mismo pedido: devuelve la respuesta original. Misma clave con otro pedido: 409. */
+    private Optional<RequestAvailabilityResult> replay(RequestAvailabilityCommand cmd) {
+        Optional<IdempotencyRecord> existing = idempotency.findByKey(cmd.principal(), "PUT", path(cmd), cmd.idempotencyKey());
+        if (existing.isEmpty()) return Optional.empty();
+        IdempotencyRecord record = existing.get();
+        if (!record.requestHash().equals(cmd.requestHash()) || !record.getPrincipal().equals(cmd.principal()))
+            throw new IdempotencyConflictException(cmd.idempotencyKey());
+        if (!record.getResponseBody().isBlank()) {
+            String[] data = record.getResponseBody().split("\\|", -1);
+            return Optional.of(new RequestAvailabilityResult(UUID.fromString(data[0]), cmd.driverId(), UUID.fromString(data[1]),
+                    Boolean.parseBoolean(data[2]), Boolean.parseBoolean(data[3]), IntentStatus.valueOf(data[4]),
+                    Long.parseLong(data[5]), Instant.parse(data[6]), true));
+        }
+        // Registros anteriores a que se guardara la respuesta.
+        return Optional.of(intents.findByDriverId(cmd.driverId()).map(intent -> toResult(intent, true))
+                .orElseThrow(() -> new DriverNotFoundException(cmd.driverId())));
+    }
+
+    private static String path(RequestAvailabilityCommand cmd) {
+        return "/api/v1/drivers/" + cmd.driverId() + "/availability-intent";
+    }
 
     private static RequestAvailabilityResult toResult(AvailabilityIntent intent, boolean fromCache) {
-        return new RequestAvailabilityResult(
-                intent.getId(),
-                intent.getDriverId(),
-                intent.getVehicleId(),
-                intent.isConnected(),
-                intent.isAvailable(),
-                intent.getStatus(),
-                intent.getDesiredVersion(),
-                intent.getUpdatedAt(),
-                fromCache);
+        return new RequestAvailabilityResult(intent.getId(), intent.getDriverId(), intent.getVehicleId(), intent.isConnected(),
+                intent.isAvailable(), intent.getStatus(), intent.getDesiredVersion(), intent.getUpdatedAt(), fromCache);
     }
 }

@@ -69,4 +69,15 @@ public class DocumentPersistenceAdapter implements DocumentRepository {
         return repository.findByDriverIdAndDocumentTypeAndVehicleIdIsNullOrderByRevisionDesc(driverId, DocumentType.LICENSE)
                 .stream().map(mapper::toDomain).toList();
     }
+
+    @Override
+    public List<UUID> findApprovedDriversWithLapsedLicense(java.time.Instant now) {
+        return repository.findApprovedDriversWithLapsed(DocumentType.LICENSE, ar.edu.utn.frre.m3.domain.DocumentStatus.APPROVED, now);
+    }
+
+    @Override
+    public List<UUID> findApprovedVehiclesWithLapsedDocuments(java.time.Instant now) {
+        return repository.findApprovedVehiclesWithLapsed(List.of(DocumentType.INSURANCE, DocumentType.VEHICLE_REGISTRATION),
+                ar.edu.utn.frre.m3.domain.DocumentStatus.APPROVED, now);
+    }
 }

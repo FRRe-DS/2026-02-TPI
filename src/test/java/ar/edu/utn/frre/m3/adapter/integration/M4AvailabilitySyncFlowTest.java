@@ -139,6 +139,163 @@ class M4AvailabilitySyncFlowTest {
             .andExpect(jsonPath("$.estado").value("OCUPADO"));
     }
 
+    // ── Hallazgo E4: la pantalla "Disponibilidad" (puerta vieja) usa la misma regla que "Quedar disponible" ──
+
+    /** Contrato M3 2.0.0: pedir DISPONIBLE estando OCUPADO lo libera, por cualquiera de las dos puertas. */
+    @Test
+    void oldScreenReleasesAnOccupiedDriverLikeTheNewButton() throws Exception {
+        anaRequests(true, true);
+        workerRuns();
+        occupancy.occupy(driver, "corr-ocupada");
+        entities.flush();
+        workerRuns();
+
+        anaRequests(true, true);
+        workerRuns();
+
+        mvc.perform(get("/api/v1/conductores/" + driver + "/estado").with(user(subject)))
+            .andExpect(jsonPath("$.estado").value("DISPONIBLE"));
+        assertTrue(M4.state(driver).get("available").asBoolean(), "M4 vuelve a ofrecerla");
+    }
+
+    /** DispatchQualification: habilitación y vehículo aprobados; los documentos se revisan al aprobar (decisión 29/11). */
+    @Test
+    void oldScreenAcceptsAnApprovedDriverWhoseLicenseExpiredLikeTheNewButton() throws Exception {
+        entities.flush(); // las aprobaciones del @BeforeEach tienen que llegar a la base antes del update
+        jdbc.update("update documents set valid_until=? where driver_id=? and document_type='LICENSE'",
+                java.sql.Timestamp.from(Instant.now().minusSeconds(30)), driver);
+        entities.clear();
+
+        anaRequests(true, true);
+    }
+
+    /** Contrato M3 2.0.0: CONECTADO se acepta siempre; DISPONIBLE exige habilitación aprobada (422 si no). */
+    @Test
+    void oldScreenLetsAnUnapprovedDriverConnectButNotBeAvailable() throws Exception {
+        entities.flush();
+        jdbc.update("update drivers set qualification_status='SUSPENDED' where id=?", driver);
+        entities.clear();
+
+        anaRequests(true, false);
+        mvc.perform(put(path + "/availability-intent").with(user(subject)).header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType("application/json")
+                .content("{\"vehicleId\":\"" + vehicle + "\",\"connected\":true,\"available\":true}"))
+            .andExpect(status().isUnprocessableEntity());
+    }
+
+    // ── Vencimiento de documentos (RF-3.3 "propagación automática de vencimientos", RF-3.5) ──
+    // Un documento aprobado que vence sin otro aprobado vigente que lo reemplace pasa la habilitación a OBSERVADA
+    // (acción OBSERVAR del contrato, registrada por "sistema"). M4 deja de ofrecer a Ana por las dos vías:
+    // recibe available=false y, cuando consulta a M3, ve la habilitación OBSERVADA.
+
+    @Autowired ar.edu.utn.frre.m3.application.usecase.DocumentExpiryService expiry;
+
+    void expire(String documentType) {
+        entities.flush();
+        jdbc.update("update documents set valid_until=? where driver_id=? and document_type=?",
+                java.sql.Timestamp.from(Instant.now().minusSeconds(30)), driver, documentType);
+        entities.clear();
+    }
+
+    void controlRuns() {
+        expiry.observeLapsed();
+        entities.flush();
+        workerRuns();
+    }
+
+    String qualificationOf(String table, UUID id) {
+        return jdbc.queryForObject("select qualification_status from " + table + " where id=?", String.class, id);
+    }
+
+    void anaAsksToBeAvailableAndIsRejected() throws Exception {
+        mvc.perform(patch("/api/v1/conductores/" + driver + "/estado").with(user(subject)).contentType("application/json")
+                .content("{\"estado\":\"DISPONIBLE\"}"))
+            .andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
+    void expiredLicenseObservesAnaAndM4StopsOfferingHer() throws Exception {
+        anaRequests(true, true);
+        workerRuns();
+        assertTrue(M4.state(driver).get("available").asBoolean());
+
+        expire("LICENSE");
+        controlRuns();
+
+        mvc.perform(get("/api/v1/conductores/" + driver).with(user("operator").roles("OPERATOR")))
+            .andExpect(jsonPath("$.habilitacion").value("OBSERVADA"))
+            .andExpect(jsonPath("$.estado").value("CONECTADO"));
+        assertTrue(M4.state(driver).get("connected").asBoolean(), "sigue conectada");
+        assertFalse(M4.state(driver).get("available").asBoolean(), "M4 deja de ofrecerla");
+        assertEquals("sistema", jdbc.queryForObject(
+                "select actor from qualification_decisions where target_id=? and fingerprint like 'OBSERVED:%'", String.class, driver));
+        anaAsksToBeAvailableAndIsRejected();
+    }
+
+    @Test
+    void expiredInsuranceObservesTheActiveCarAndAnaStopsBeingAvailable() throws Exception {
+        anaRequests(true, true);
+        workerRuns();
+
+        expire("INSURANCE");
+        controlRuns();
+
+        assertEquals("OBSERVED", qualificationOf("vehicles", vehicle));
+        assertEquals("APPROVED", qualificationOf("drivers", driver), "la licencia de Ana sigue vigente");
+        mvc.perform(get("/api/v1/conductores/" + driver + "/estado").with(user(subject)))
+            .andExpect(jsonPath("$.estado").value("CONECTADO"));
+        assertFalse(M4.state(driver).get("available").asBoolean(), "M4 deja de ofrecerla");
+    }
+
+    @Test
+    void licenseRenewedInTimeKeepsAnaApproved() throws Exception {
+        entities.flush();
+        var old = documents.findCurrentLicenseByDriverId(driver).orElseThrow();
+        old.markAsNonCurrent();
+        documents.save(old);
+        Instant now = Instant.now();
+        var renewed = Document.createPendingLicense(driver, "LIC-ANA-2", now.minusSeconds(60), now.plusSeconds(86400), Set.of(ServiceType.AUTO), null, 2, 1);
+        renewed.review(ReviewDecision.APPROVED, "Verificado", "operator", 1);
+        documents.save(renewed);
+        jdbc.update("update documents set valid_until=? where id=?", java.sql.Timestamp.from(now.minusSeconds(30)), old.getId());
+        entities.clear();
+
+        controlRuns();
+
+        assertEquals("APPROVED", qualificationOf("drivers", driver));
+    }
+
+    /** Sin documentos aprobados no hay nada que venza (por ejemplo, datos de demostración): no se toca. */
+    @Test
+    void approvedDriverWithoutDocumentsIsLeftAlone() throws Exception {
+        UUID other = UUID.randomUUID();
+        Instant now = Instant.now();
+        drivers.saveAndFlush(new DriverJpaEntity(other, "sin-docs-" + other, "Beto", "APPROVED", 1L, now, now));
+
+        controlRuns();
+
+        assertEquals("APPROVED", qualificationOf("drivers", other));
+    }
+
+    /** No se corta un viaje en curso; al terminarlo, Ana no puede volver a quedar disponible. */
+    @Test
+    void licenseExpiringDuringATripDoesNotCutTheTripButBlocksTheNextOne() throws Exception {
+        anaRequests(true, true);
+        workerRuns();
+        occupancy.occupy(driver, "corr-viaje");
+        entities.flush();
+        workerRuns();
+
+        expire("LICENSE");
+        controlRuns();
+
+        assertEquals("OBSERVED", qualificationOf("drivers", driver));
+        mvc.perform(get("/api/v1/conductores/" + driver + "/estado").with(user(subject)))
+            .andExpect(jsonPath("$.estado").value("OCUPADO"));
+        assertFalse(M4.state(driver).get("available").asBoolean());
+        anaAsksToBeAvailableAndIsRejected();
+    }
+
     @Test
     void anaConnectsAndM4ConfirmsTheIntent() throws Exception {
         anaRequests(true, true);

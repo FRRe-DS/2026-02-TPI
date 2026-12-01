@@ -2,6 +2,7 @@ package ar.edu.utn.frre.m3.application.port;
 
 import ar.edu.utn.frre.m3.domain.Document;
 import ar.edu.utn.frre.m3.domain.DocumentType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -22,4 +23,13 @@ public interface DocumentRepository {
         return driverIds.stream().map(this::findCurrentLicenseByDriverId).flatMap(Optional::stream).toList();
     }
     List<Document> findLicensesByDriverId(UUID driverId);
+
+    /**
+     * Conductores APROBADOS que tienen una licencia aprobada vencida y ninguna otra licencia aprobada vigente.
+     * Los usa el control de vencimientos; sin documentos aprobados no hay nada que venza.
+     */
+    List<UUID> findApprovedDriversWithLapsedLicense(Instant now);
+
+    /** Vehículos APROBADOS con seguro o cédula aprobados vencidos y sin otro aprobado vigente del mismo tipo. */
+    List<UUID> findApprovedVehiclesWithLapsedDocuments(Instant now);
 }
