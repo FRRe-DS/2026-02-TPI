@@ -11,6 +11,9 @@ server:
 spring:
   application:
     name: m3-drivers-vehicles
+  # RabbitMQ de los eventos de M6. Sólo se conecta con M6_EVENTS_ENABLED=true. La URL lleva usuario y contraseña: no loguearla.
+  rabbitmq:
+    addresses: ${RABBITMQ_URL:amqp://guest:guest@localhost:5672}
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:local}
 
@@ -85,6 +88,10 @@ management:
       probes:
         enabled: true
       show-details: when-authorized
+  health:
+    rabbit:
+      # Apagado, el chequeo de salud no mira RabbitMQ (si no, Azure vería a M3 caído sin broker).
+      enabled: ${M6_EVENTS_ENABLED:false}
 
 # Configuración de Springdoc OpenAPI
 springdoc:
@@ -116,6 +123,13 @@ m3:
     # Plan B apagado: el contrato M3 2.0.0 dice que M3 no consulta a M6 (el conductor se libera con PATCH /estado).
     m6-sync-enabled: ${M6_SYNC_ENABLED:false}
     m6-sync-ms: ${M6_SYNC_MS:10000}
+    # Eventos de M6 (contrato M6 3.0.0) por RabbitMQ: TripCreated, TripCompleted y TripCancelled.
+    # Con el fin o la cancelación del viaje actual, el conductor pasa de OCUPADO a CONECTADO.
+    m6-events-enabled: ${M6_EVENTS_ENABLED:false}
+    m6-events:
+      exchange: ${M6_EVENTS_EXCHANGE:m6.events}
+      queue: ${M6_EVENTS_QUEUE:m3.trips}
+      routing-keys: ${M6_EVENTS_ROUTING_KEYS:trip.created,trip.completed,trip.cancelled}
     worker-enabled: ${M4_WORKER_ENABLED:true}
   security:
     # Roles o scopes que cuentan como el rol "servicio" del contrato M3 2.0.0 para leer

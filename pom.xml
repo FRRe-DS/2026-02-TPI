@@ -82,6 +82,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+        <!-- T8: eventos de viaje de M6 por RabbitMQ (cola m3.trips); apagado por defecto con M6_EVENTS_ENABLED. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-amqp</artifactId>
+        </dependency>
 
         <!-- Base de Datos & Migraciones -->
         <dependency>

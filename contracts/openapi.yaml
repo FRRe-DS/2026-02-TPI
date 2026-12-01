@@ -7,7 +7,7 @@
 openapi: 3.0.3
 info:
   title: M3 — Conductores y Vehículos
-  version: 0.5.0
+  version: 0.6.0
   description: >-
     PROPUESTA para revisión, no contrato aprobado ni implementación desplegada. Base: RF-3.1 a RF-3.7 del TPI 2026.
     Arquitectura Java/Spring Boot y PostgreSQL; web Thymeleaf prevista desde E1. El cambio de stack no modifica las
@@ -31,6 +31,10 @@ info:
     y el contrato común no se modificó. Al aceptar, M3 confirma con M5 en POST /api/v1/ofertas/{oferta_id}/responder
     (M5 1.5.3) con un límite de 2 s; el rechazo no se envía (M3 2.0.0; M5 confirmó que le alcanza con el vencimiento).
     Las rutas /api/v1/integration/m5/offers y /api/v1/integration/m6/trips/completed quedan obsoletas.
+    0.6.0 (1/12/2026, T8): M3 consume por RabbitMQ los eventos de M6 3.0.0 (cola m3.trips en el exchange m6.events):
+    con TripCompleted o TripCancelled del viaje actual, el conductor pasa de OCUPADO a CONECTADO; TripCreated vincula la
+    solicitud de M5 con el viaje de M6 (la calificación de M6 encuentra la oferta por ese vínculo). Detalle en
+    contracts/dependencies/m6-rating-context.openapi.yaml. No cambia ninguna operación HTTP.
     Errores de estas operaciones: application/problem+json (AGENTS.md) con codigo y mensaje (esquema Error del contrato).
 servers:
   - url: 'http://localhost:3003'
@@ -730,8 +734,8 @@ paths:
       description: >-
         M6 notifica el destino final del conductor. M3 reemplaza la posición simulada y publica esa ubicación a M4.
         Sólo acepta estado FINALIZADO; el identificador del conductor de M3 es UUID.
-        NO USADO POR M6: el contrato M6 1.0.0/2.0.0 (grupos 05 y 12) no llama a M3; publica TripCompleted y
-        TripCancelled y M3 consulta GET /api/v1/trips/{tripId} para liberar al conductor. Se conserva por compatibilidad.
+        NO USADO POR M6: el contrato M6 (1.0.0 a 3.0.0, grupos 05 y 12) no llama a M3; publica TripCompleted y
+        TripCancelled por RabbitMQ y M3 los consume en la cola m3.trips (0.6.0). Se conserva por compatibilidad.
       tags: [Integration]
       x-planned-delivery: E1
       deprecated: true

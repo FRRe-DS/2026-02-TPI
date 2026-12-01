@@ -120,8 +120,7 @@ public class DriverOfferService {
     /** La última oferta ACEPTADO del conductor, mientras siga OCUPADO (para la web del conductor). */
     public java.util.Optional<Solicitud> currentAccepted(UUID driverId) {
         if (status.status(driverId).state() != DriverOperationalState.BUSY) return java.util.Optional.empty();
-        return repo.findByDriver(driverId).stream().filter(s -> s.estado() == EstadoSolicitud.ACEPTADO)
-                .max(Comparator.comparing(s -> s.horaRta() == null ? s.createdAt() : s.horaRta()));
+        return Solicitud.latestAccepted(repo.findByDriver(driverId));
     }
 
     /** {@code POST /solicitudes/{id}}: el conductor dueño acepta o rechaza una oferta PENDIENTE y vigente. */

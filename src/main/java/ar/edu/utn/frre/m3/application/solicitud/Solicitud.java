@@ -1,6 +1,9 @@
 package ar.edu.utn.frre.m3.application.solicitud;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -17,6 +20,18 @@ public record Solicitud(UUID id, UUID driverId, UUID idSolicitudM5, UUID idViaje
 
     Solicitud withAnswer(EstadoSolicitud nuevo, String respuesta, Instant horaRta) {
         return new Solicitud(id, driverId, idSolicitudM5, idViaje, solicitudIdM5, tipoServicio, origen, destino, nuevo, venceEn,
+                respuesta, horaRta, createdAt, version + 1);
+    }
+
+    /** La oferta ACEPTADO más reciente (por {@code hora_rta}, o por {@code created_at} si no tiene): el viaje actual del conductor. */
+    public static Optional<Solicitud> latestAccepted(Collection<Solicitud> offers) {
+        return offers.stream().filter(s -> s.estado() == EstadoSolicitud.ACEPTADO)
+                .max(Comparator.comparing(s -> s.horaRta() == null ? s.createdAt() : s.horaRta()));
+    }
+
+    /** La misma oferta con el viaje de M6 que informó {@code TripCreated} (T8). */
+    public Solicitud withIdViaje(UUID viaje) {
+        return new Solicitud(id, driverId, idSolicitudM5, viaje, solicitudIdM5, tipoServicio, origen, destino, estado, venceEn,
                 respuesta, horaRta, createdAt, version + 1);
     }
 

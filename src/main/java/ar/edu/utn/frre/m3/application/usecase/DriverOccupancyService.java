@@ -9,8 +9,10 @@ import ar.edu.utn.frre.m3.application.port.UnitOfWork;
 import ar.edu.utn.frre.m3.domain.AvailabilityIntent;
 import ar.edu.utn.frre.m3.domain.exception.DriverNotFoundException;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 /**
  * Estado {@code OCUPADO} del contrato M3 2.0.0, guardado en la intención de disponibilidad.
@@ -20,6 +22,9 @@ import java.util.UUID;
  * La ocupación se quita cuando Ana pide un estado con {@code PATCH /conductores/{id}/estado}.
  */
 public class DriverOccupancyService {
+
+    /** Resultado de {@link #finishTrip}. */
+    public enum FinishTripResult { RELEASED, NOT_OCCUPIED, NOT_CURRENT_TRIP }
 
     private final DriverRepository drivers;
     private final AvailabilityIntentRepository intents;
@@ -60,6 +65,31 @@ public class DriverOccupancyService {
                     "occupied=true, desiredVersion=" + saved.getDesiredVersion());
             outbox.enqueue(saved, correlationId);
             return true;
+        });
+    }
+
+    /**
+     * T8 · M6 avisó por RabbitMQ que el viaje terminó o se canceló. Si el conductor está OCUPADO y el evento es de su
+     * viaje actual ({@code isCurrentTrip}, que se evalúa con el conductor bloqueado), le quita la ocupación y lo deja
+     * CONECTADO sin pedido de DISPONIBLE: vuelve a DISPONIBLE con "Quedar disponible" (decisión de Juli, 1/12).
+     * M4 recibe {@code connected=true, available=false} por la bandeja de salida.
+     */
+    public FinishTripResult finishTrip(UUID driverId, BooleanSupplier isCurrentTrip, String correlationId) {
+        return transactions.executeInTransaction(() -> {
+            var driver = drivers.findByIdWithPessimisticLock(driverId).orElseThrow(() -> new DriverNotFoundException(driverId));
+            AvailabilityIntent intent = intents.findByDriverId(driverId).orElse(null);
+            if (intent == null || !intent.isOccupied()) return FinishTripResult.NOT_OCCUPIED;
+            if (!isCurrentTrip.getAsBoolean()) return FinishTripResult.NOT_CURRENT_TRIP;
+            Instant now = clock.instant();
+            intent.release(now);
+            intent.update(intent.getVehicleId(), true, false, now);
+            AvailabilityIntent saved = intents.save(intent);
+            driver.incrementVersion();
+            drivers.save(driver);
+            audit.append("AvailabilityIntent", saved.getId(), "TRIP_FINISHED", "m6-events", correlationId,
+                    "occupied=false, connected=true, available=false, desiredVersion=" + saved.getDesiredVersion());
+            outbox.enqueue(saved, correlationId);
+            return FinishTripResult.RELEASED;
         });
     }
 

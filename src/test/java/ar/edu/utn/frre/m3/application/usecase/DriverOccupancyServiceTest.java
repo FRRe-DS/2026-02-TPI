@@ -70,4 +70,51 @@ class DriverOccupancyServiceTest {
         assertThrows(ar.edu.utn.frre.m3.application.exception.TransicionInvalidaException.class, () -> occupancy.occupy(anaId, "c"));
         verifyNoInteractions(outbox);
     }
+
+    // ---- T8 · fin o cancelación del viaje (evento de M6) -------------------------------------------------------------
+
+    @Test @DisplayName("T8 · Terminó su viaje actual: deja de estar OCUPADA, queda CONECTADA (no DISPONIBLE) y M4 se entera")
+    void finishTripReleasesToConnected() {
+        intent.occupy(NOW);
+        assertEquals(DriverOccupancyService.FinishTripResult.RELEASED, occupancy.finishTrip(anaId, () -> true, "corr-1"));
+        var saved = ArgumentCaptor.forClass(AvailabilityIntent.class);
+        verify(intents).save(saved.capture());
+        assertFalse(saved.getValue().isOccupied());
+        assertTrue(saved.getValue().isConnected());
+        assertFalse(saved.getValue().isAvailable());
+        assertEquals(5, ana.getVersion());
+        verify(outbox).enqueue(any(), eq("corr-1"));
+        verify(audit).append(eq("AvailabilityIntent"), eq(intent.getId()), eq("TRIP_FINISHED"), eq("m6-events"), eq("corr-1"), anyString());
+    }
+
+    @Test @DisplayName("T8 · El evento no es de su viaje actual: sigue OCUPADA y no se avisa nada")
+    void finishTripLeavesAnotherTripAlone() {
+        intent.occupy(NOW);
+        assertEquals(DriverOccupancyService.FinishTripResult.NOT_CURRENT_TRIP, occupancy.finishTrip(anaId, () -> false, "corr-1"));
+        verify(intents, never()).save(any());
+        verifyNoInteractions(outbox);
+        assertEquals(4, ana.getVersion());
+    }
+
+    @Test @DisplayName("T8 · No estaba OCUPADA (por ejemplo, ya tocó Quedar disponible): no cambia y ni se mira el viaje")
+    void finishTripWhenNotOccupiedDoesNothing() {
+        assertEquals(DriverOccupancyService.FinishTripResult.NOT_OCCUPIED,
+                occupancy.finishTrip(anaId, () -> fail("no hace falta comprobar el viaje"), "corr-1"));
+        verify(intents, never()).save(any());
+        verifyNoInteractions(outbox);
+    }
+
+    @Test @DisplayName("T8 · Sin intención guardada: no estaba OCUPADA")
+    void finishTripWithoutIntentIsNotOccupied() {
+        when(intents.findByDriverId(anaId)).thenReturn(Optional.empty());
+        assertEquals(DriverOccupancyService.FinishTripResult.NOT_OCCUPIED, occupancy.finishTrip(anaId, () -> true, "corr-1"));
+    }
+
+    @Test @DisplayName("T8 · Conductor inexistente: DriverNotFoundException")
+    void finishTripUnknownDriverThrows() {
+        UUID ghost = UUID.randomUUID();
+        when(drivers.findByIdWithPessimisticLock(ghost)).thenReturn(Optional.empty());
+        assertThrows(ar.edu.utn.frre.m3.domain.exception.DriverNotFoundException.class,
+                () -> occupancy.finishTrip(ghost, () -> true, "corr-1"));
+    }
 }
