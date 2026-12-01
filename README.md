@@ -181,3 +181,13 @@ Instancia pública desplegada en **Azure Container Apps** (gestionada con Terraf
 | **OIDC Issuer (`ds-2025-realm`)** | https://ca-m3drivers-prod-keycloak.mangoflower-c024b588.northcentralus.azurecontainerapps.io/realms/ds-2025-realm |
 
 Para más detalles sobre el aprovisionamiento y despliegue continuo, ver `infra/terraform/README.md`.
+
+## 7. Mapa interactivo de arquitectura
+
+[Abrir el mapa de M3 y sus integraciones](.archify/architecture-m3-20261130-180000/m3.html)
+en un navegador local. Los nodos enlazan ocho diagramas de Archify: contexto,
+capas internas, funciones, persistencia, disponibilidad, ofertas, seguridad y
+despliegue. Cada vista incluye referencias al código del commit documentado.
+
+La [guía de lectura e integración](docs/arquitectura/README.md) explica los
+contratos con M1, M4, M5 y M6, las rutas antiguas y cómo regenerar los diagramas.
