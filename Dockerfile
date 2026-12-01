@@ -10,8 +10,6 @@ COPY .mvn/ .mvn/
 # Normaliza finales de línea de Windows (CRLF a LF) y otorga permisos de ejecución
 RUN sed -i 's/\r$//' mvnw && chmod +x mvnw
 
-RUN ./mvnw dependency:go-offline -B || true
-
 COPY src/ src/
 COPY contracts/ contracts/
 RUN ./mvnw clean package -DskipTests -B

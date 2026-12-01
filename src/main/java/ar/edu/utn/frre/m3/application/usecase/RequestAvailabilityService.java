@@ -27,7 +27,7 @@ import java.util.UUID;
  * <ul>
  *   <li>{@code connected=false} → DESCONECTADO; {@code connected=true, available=false} → CONECTADO (se aceptan siempre).</li>
  *   <li>{@code connected=true, available=true} → DISPONIBLE: exige habilitación y vehículo aprobados
- *       ({@link DispatchQualification}); si estaba OCUPADO, lo libera.</li>
+ *       y documentación vigente; si estaba OCUPADO, lo libera.</li>
  * </ul>
  * Ese servicio sube la versión del conductor, audita y encola el aviso a M4 sólo si algo cambió.
  *

@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="es" xmlns:th="http://www.thymeleaf.org">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta th:if="${page == 'location'}" http-equiv="refresh" content="5">
 <title th:text="${title} + ' · M3'">M3</title><link rel="stylesheet" th:href="@{/css/workspace.css}"></head>
 <body>
 <th:block th:fragment="navigation">
@@ -15,8 +16,9 @@
 <a href="/ui/documents"><span class="nav-symbol" aria-hidden="true">▣</span> Documentación</a>
 <a href="/ui/qualification"><span class="nav-symbol" aria-hidden="true">◇</span> Habilitación</a>
 <a href="/ui/availability"><span class="nav-symbol" aria-hidden="true">◎</span> Disponibilidad</a>
-<a href="/ui/offers"><span class="nav-symbol" aria-hidden="true">↗</span> Pedidos</a>
-<a href="/ui/trip"><span class="nav-symbol" aria-hidden="true">⌁</span> Viaje actual</a>
+<a href="/ui/location"><span class="nav-symbol" aria-hidden="true">⌁</span> Ubicación simulada</a>
+<a th:unless="${defense}" href="/ui/offers"><span class="nav-symbol" aria-hidden="true">↗</span> Pedidos</a>
+<a th:unless="${defense}" href="/ui/trip"><span class="nav-symbol" aria-hidden="true">⌁</span> Viaje actual</a>
 <a href="/ui/customer-ratings"><span class="nav-symbol" aria-hidden="true">☆</span> Valoraciones</a>
 <a th:if="${showCreateProfile}" href="/ui/register"><span class="nav-symbol" aria-hidden="true">+</span> Crear perfil</a>
 </div>
@@ -53,18 +55,34 @@
 <section th:if="${page == 'availability'}"><div class="panel"><h2>Estado de tu solicitud</h2>
 <p th:if="${intent == null}">Todavía no enviaste una solicitud de disponibilidad.</p>
 <div th:if="${intent != null}"><p>Sincronización: <strong th:text="${intent.status}"></strong></p>
+<p th:if="${intent.status.name() == 'APPLIED'}" class="notice success">Disponibilidad sincronizada con M4.</p>
+<p th:if="${intent.status.name() == 'RETRYING' or intent.status.name() == 'FAILED'}" class="notice error">No se pudo sincronizar la disponibilidad con M4.</p>
 <p>Versión solicitada: <span th:text="${intent.desiredVersion}"></span> · Confirmada: <span th:text="${intent.appliedVersion}"></span></p><form th:if="${intent.status.name() == 'FAILED'}" method="post" th:action="@{/ui/availability/retry}"><button>Reintentar sincronización</button></form>
 <p th:text="${intent.connected ? 'Conexión solicitada' : 'Desconexión solicitada'}"></p>
 <p th:text="${intent.available ? 'Disponibilidad solicitada' : 'No disponible'}"></p></div>
 <p class="notice">La solicitud se guarda en M3. La disponibilidad efectiva requiere la confirmación de M4.</p></div>
-<div class="panel"><h2>Cambiar disponibilidad</h2><p>El conductor y el vehículo deben estar aprobados.</p>
+<div class="panel"><h2>Cambiar disponibilidad</h2><p>Para estar disponible, el conductor y el vehículo deben estar aprobados, con licencia, seguro y cédula aprobados y vigentes.</p>
 <p th:if="${#lists.isEmpty(vehicles)}">Primero <a href="/ui/vehicles">registrá un vehículo</a>.</p>
 <form th:unless="${#lists.isEmpty(vehicles)}" method="post" th:action="@{/ui/availability}">
 <input type="hidden" name="idempotencyKey" th:value="${idempotencyKey}">
 <label>Vehículo<select name="vehicleId" required><option th:each="v : ${vehicles}" th:value="${v.id}" th:text="${v.plate + ' · ' + v.qualificationStatus}"></option></select></label>
 <label class="check"><input type="checkbox" name="connected" value="true" th:checked="${intent != null and intent.connected}"> Quiero conectarme</label>
 <label class="check"><input type="checkbox" name="available" value="true" th:checked="${intent != null and intent.available}"> Quiero recibir viajes</label>
-<button type="submit">Guardar solicitud</button></form></div></section>
+<button type="submit">Guardar solicitud</button></form>
+<a href="/ui/availability">Actualizar sincronización</a> · <a href="/ui/location">Ver ubicación simulada</a></div></section>
+<section th:if="${page == 'location'}"><div class="panel">
+<p>Ubicación simulada para fines de demostración. El backend genera las coordenadas; esta pantalla se actualiza cada 5 segundos.</p>
+<p>Conductor: <strong th:text="${driver.displayName}"></strong></p>
+<p th:text="${intent != null and intent.connected ? 'Estado: Conectado' : 'Estado: Desconectado'}"></p>
+<p th:text="${intent != null and intent.effectiveAvailable() ? 'Disponible: Sí' : 'Disponible: No'}"></p>
+<p th:if="${location == null}">Esperando la primera ubicación. Conectate desde Disponibilidad.</p>
+<div th:if="${location != null}">
+<p>Latitud: <strong th:text="${location.latitude}"></strong></p>
+<p>Longitud: <strong th:text="${location.longitude}"></strong></p>
+<p>Última actualización: <span th:text="${location.recordedAt}"></span></p>
+<p class="notice" th:classappend="${location.m4Synced ? 'success' : 'error'}"
+ th:text="${location.m4Synced ? '✓ Última ubicación sincronizada con M4' : 'No se pudo enviar la ubicación a M4.'}"></p>
+</div><a href="/ui/availability">Cambiar disponibilidad</a></div></section>
 <section th:if="${page == 'offers'}">
 <div class="panel"><h2>Ofertas de viaje</h2>
 <p th:if="${#lists.isEmpty(offers)}">No tenés pedidos pendientes. Las nuevas ofertas de M5 aparecerán acá.</p>
@@ -137,7 +155,8 @@
 <h3>Historial de decisiones</h3><p th:if="${#lists.isEmpty(decisions)}">Sin decisiones administrativas.</p>
 <article th:each="q : ${decisions}"><p th:text="${q.vehicleId == null ? 'Conductor' : 'Vehículo ' + q.vehicleId}"></p><strong th:text="${q.previousStatus + ' → ' + q.newStatus}"></strong><p th:text="${q.reason}"></p><small th:text="${q.occurredAt + ' · ' + q.actorSubject}"></small></article></div>
 </section>
-<section th:if="${page == 'ratings'}"><div class="panel"><h2>Valorar un cliente</h2><p>Ingresá el identificador de un viaje completado. Se verificará su asignación con el módulo de viajes antes de registrar tu valoración.</p>
+<section th:if="${page == 'ratings'}"><div class="panel"><h2>Valorar un cliente</h2><p>Ingresá el identificador de un viaje completado. Se verificará que esté asignado a vos antes de registrar tu valoración.</p>
+<p th:if="${defense}" class="notice">RF-3.7 usa contexto local, sin M6. Viaje completado: demo-completado-1. Sin completar: demo-pendiente-1.</p>
 <form method="post" th:action="@{/ui/customer-ratings}" class="form-grid"><input type="hidden" name="idempotencyKey" th:value="${idempotencyKey}">
 <label>Viaje<input name="tripId" required maxlength="128" placeholder="Ej. VIAJE-2026-001"></label><label>Puntuación<select name="score"><option value="5">5 · Excelente</option><option value="4">4 · Muy bueno</option><option value="3">3 · Bueno</option><option value="2">2 · Regular</option><option value="1">1 · Malo</option></select></label>
 <label>Comentario<textarea name="comment" maxlength="500" placeholder="Ej. El viaje fue puntual y cordial"></textarea></label><button>Registrar valoración</button></form></div>

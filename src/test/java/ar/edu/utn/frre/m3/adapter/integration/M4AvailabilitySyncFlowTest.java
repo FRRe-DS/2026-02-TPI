@@ -158,15 +158,19 @@ class M4AvailabilitySyncFlowTest {
         assertTrue(M4.state(driver).get("available").asBoolean(), "M4 vuelve a ofrecerla");
     }
 
-    /** DispatchQualification: habilitación y vehículo aprobados; los documentos se revisan al aprobar (decisión 29/11). */
+    /** RF-3.6: una aprobación anterior no permite trabajar con la licencia ya vencida. */
     @Test
-    void oldScreenAcceptsAnApprovedDriverWhoseLicenseExpiredLikeTheNewButton() throws Exception {
+    void availabilityRejectsAnApprovedDriverWhoseLicenseExpired() throws Exception {
         entities.flush(); // las aprobaciones del @BeforeEach tienen que llegar a la base antes del update
         jdbc.update("update documents set valid_until=? where driver_id=? and document_type='LICENSE'",
                 java.sql.Timestamp.from(Instant.now().minusSeconds(30)), driver);
         entities.clear();
 
-        anaRequests(true, true);
+        mvc.perform(put(path + "/availability-intent").with(user(subject)).header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType("application/json")
+                .content("{\"vehicleId\":\"" + vehicle + "\",\"connected\":true,\"available\":true}"))
+            .andExpect(status().isBadRequest());
+        assertNull(M4.state(driver), "No debe enviarse una intención inválida a M4");
     }
 
     /** Contrato M3 2.0.0: CONECTADO se acepta siempre; DISPONIBLE exige habilitación aprobada (422 si no). */

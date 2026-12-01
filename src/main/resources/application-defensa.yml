@@ -1,0 +1,10 @@
+# Defensa local: conserva el login real y usa únicamente M4 como integración de negocio.
+m3:
+  defensa: true
+  integration:
+    m6-sync-enabled: false
+    m6-events-enabled: false
+management:
+  health:
+    rabbit:
+      enabled: false

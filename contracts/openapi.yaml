@@ -869,8 +869,9 @@ paths:
       operationId: actualizarEstadoConductor
       summary: Actualizar el estado del conductor (contrato común M3 2.0.0)
       description: >-
-        Igual que en el contrato común. DESCONECTADO y CONECTADO siempre (también desde OCUPADO); DISPONIBLE exige
-        habilitación APROBADA y vehículo activo APROBADA (sólo eso, no documentos vigentes), si no 422
+        Conserva los estados del contrato común. DESCONECTADO y CONECTADO siempre (también desde OCUPADO); DISPONIBLE exige
+        habilitación APROBADA, vehículo activo APROBADA y licencia, seguro y cédula aprobados y vigentes,
+        con servicio compatible. Si falta la habilitación o el vehículo, responde 422
         CONDUCTOR_NO_HABILITADO; OCUPADO no se puede pedir. id_vehiculo_activo null quita el vehículo (DISPONIBLE pasa a
         CONECTADO); si no viene, se conserva. latitud y longitud juntas se guardan con la hora del servidor. Cada cambio
         sube la versión del conductor (ETag) y se avisa a M4 con PUT /estado-operativo (M4 G03 1.0.0).

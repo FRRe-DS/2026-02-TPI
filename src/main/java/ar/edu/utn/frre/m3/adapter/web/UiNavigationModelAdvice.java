@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 /** Adds role-aware navigation flags to every Thymeleaf web view. */
 @ControllerAdvice
 public class UiNavigationModelAdvice {
+    @org.springframework.beans.factory.annotation.Value("${m3.defensa:false}")
+    private boolean defense;
     private final RoleNavigation navigation;
     private final ObjectProvider<GetMyDriverProfileUseCase> getMyDriverProfile;
 
@@ -23,6 +25,7 @@ public class UiNavigationModelAdvice {
 
     @ModelAttribute
     public void addNavigation(Model model, Authentication authentication) {
+        model.addAttribute("defense", defense);
         boolean hasDriverRole = navigation.hasDriverRole(authentication);
         boolean hasOperatorRole = navigation.hasOperatorRole(authentication);
         model.addAttribute("hasDriverRole", hasDriverRole);

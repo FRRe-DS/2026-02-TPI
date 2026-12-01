@@ -45,6 +45,7 @@ class PatchEstadoContractTest {
     @Autowired DriverOccupancyService occupancy;
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager entities;
+    @Autowired ar.edu.utn.frre.m3.application.port.DocumentRepository documents;
 
     UUID ana, car, pendingCar;
     String subject, estado;
@@ -57,6 +58,7 @@ class PatchEstadoContractTest {
         drivers.saveAndFlush(new DriverJpaEntity(ana, subject, "Ana", "APPROVED", 1L, now, now));
         vehicles.saveAndFlush(new VehicleJpaEntity(car, ana, "AUTO", "AUTO", "AR", "AA123BB", "Fiat", "Cronos", 2023, "APPROVED", 1L, now, now));
         vehicles.saveAndFlush(new VehicleJpaEntity(pendingCar, ana, "AUTO", "AUTO", "AR", "AC456DD", "VW", "Gol", 2020, "PENDING", 1L, now, now));
+        ar.edu.utn.frre.m3.support.ApprovedDocuments.save(documents, ana, car);
     }
 
     ResultActions patchAs(String json) throws Exception {

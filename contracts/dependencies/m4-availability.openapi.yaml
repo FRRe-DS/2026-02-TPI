@@ -4,14 +4,15 @@ info:
   version: 0.3.0
   description: >-
     Operaciones de M4 que consume M3 Grupo 02. Ambas reproducen el contrato publicado por M4 Grupo 03
-    (repositorio FRRe-DS/2026-03-TPI, openapi.yml 1.0.0, commit 35e597e del 27/11/2026) y son las que implementa
+    (repositorio FRRe-DS/2026-03-TPI, openapi.yml 1.0.0, verificado el 01/12/2026) y son las que implementa
     ExternalModulesClient (send para estado operativo, sendLocation para ubicación). El sentido inverso, M4 → M3,
     está en contracts/openapi.yaml (lecturas del contrato común M3 2.0.0: estado, ubicación y vehículo).
   x-fuente-proveedor:
     repositorio: https://github.com/FRRe-DS/2026-03-TPI
     archivo: openapi.yml
     version: 1.0.0
-    commit: 35e597ecaf8fdadae9e347d8511ed7d492e983fe
+    imagen-defensa: ghcr.io/frre-ds/m4-g03@sha256:46f0f337691429d5d6d7db900fd201b1323af12b1576bd0d11b3236652d15d81
+    commit-imagen-defensa: ddb6059f87e0f405c1a809b400a2b90f16071b59
   x-contrato-m3-comun:
     fuente: FRRe-DS/2026-15-TPI docs/contract/openapi.yaml
     version-recibida: 2.0.0 (rama main, 24/11/2026)

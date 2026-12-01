@@ -74,6 +74,7 @@ class WorkspaceOffersWebTest {
     @Autowired SpringDataDriverRepository drivers;
     @Autowired SpringDataVehicleRepository vehicles;
     @Autowired EntityManager entities;
+    @Autowired ar.edu.utn.frre.m3.application.port.DocumentRepository documents;
     @MockBean ServiceTokenProvider tokens;
 
     UUID ana, car, offer;
@@ -86,6 +87,7 @@ class WorkspaceOffersWebTest {
         Instant now = Instant.now();
         drivers.saveAndFlush(new DriverJpaEntity(ana, subject, "Ana", "APPROVED", 1L, now, now));
         vehicles.saveAndFlush(new VehicleJpaEntity(car, ana, "AUTO", "AUTO", "AR", "WEB123", "Fiat", "Cronos", 2023, "APPROVED", 1L, now, now));
+        ar.edu.utn.frre.m3.support.ApprovedDocuments.save(documents, ana, car);
         mvc.perform(patch("/api/v1/conductores/" + ana + "/estado").with(user(subject)).contentType("application/json")
                 .content("{\"estado\":\"DISPONIBLE\",\"id_vehiculo_activo\":\"" + car + "\"}")).andExpect(status().isOk());
         entities.flush();

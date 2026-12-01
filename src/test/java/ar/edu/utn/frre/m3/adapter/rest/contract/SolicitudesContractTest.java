@@ -67,6 +67,7 @@ class SolicitudesContractTest {
     @Autowired SpringDataVehicleRepository vehicles;
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager entities;
+    @Autowired ar.edu.utn.frre.m3.application.port.DocumentRepository documents;
     @MockBean ServiceTokenProvider tokens;
 
     UUID ana, car;
@@ -85,6 +86,7 @@ class SolicitudesContractTest {
         drivers.saveAndFlush(new DriverJpaEntity(driver, sub, "Conductor", "APPROVED", 1L, now, now));
         vehicles.saveAndFlush(new VehicleJpaEntity(vehicle, driver, "AUTO", "AUTO", "AR", "AA" + driver.toString().substring(0, 3) + "BB",
                 "Fiat", "Cronos", 2023, "APPROVED", 1L, now, now));
+        ar.edu.utn.frre.m3.support.ApprovedDocuments.save(documents, driver, vehicle);
         mvc.perform(patch("/api/v1/conductores/" + driver + "/estado").with(user(sub)).contentType("application/json")
                 .content("{\"estado\":\"DISPONIBLE\",\"id_vehiculo_activo\":\"" + vehicle + "\"}")).andExpect(status().isOk());
         entities.flush();

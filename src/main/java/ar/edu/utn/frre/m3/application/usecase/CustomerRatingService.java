@@ -25,7 +25,7 @@ public class CustomerRatingService {
         var context=trips.completedTrip(tripId,driverId);
         if(context==null || !tripId.equals(context.tripId()) || !driverId.equals(context.driverId()) || !"COMPLETED".equals(context.status())
                 || context.clientId()==null || context.clientId().isBlank() || context.clientId().length()>128)
-            throw new DomainValidationException("M6 no confirmó un viaje completado y asignado a este conductor.");
+            throw new DomainValidationException("El viaje debe estar completado y asignado a este conductor.");
         return transactions.executeInTransaction(() -> {
             drivers.findByIdWithPessimisticLock(driverId).orElseThrow(() -> new DriverNotFoundException(driverId));
             var existing=ratings.findByKey(driverId,key);

@@ -241,9 +241,9 @@ public class LocationSimulationService {
                 vehicle == null ? null : vehicle.getVehicleType(), connected, available,
                 snapshot.latitude(), snapshot.longitude(), snapshot.recordedAt());
         log.info("[LOCATION-SIM] driver={} lat={} lng={}", driver.getId(), snapshot.latitude(), snapshot.longitude());
-        log.info("[LOCATION-SIM] sending location to M4 driver={}", driver.getId());
+        log.info("[M4] sending location driver={}", driver.getId());
         m4.sendLocation(update);
-        log.info("[LOCATION-SIM] M4 sync successful driver={}", driver.getId());
+        log.info("[M4] location synchronized driver={}", driver.getId());
     }
 
     private void markM4Synced(UUID driverId) {

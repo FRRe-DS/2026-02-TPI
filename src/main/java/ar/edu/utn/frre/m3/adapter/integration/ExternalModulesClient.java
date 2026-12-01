@@ -48,7 +48,8 @@ public class ExternalModulesClient implements M4AvailabilityPort, M4LocationPort
             @Value("${m3.integration.m5-response-timeout-ms:2000}") long m5ResponseTimeoutMs) {
         this.tokens=tokens;this.m4=m4;this.m5=m5;this.m6=m6;
         this.m4TokenScope=m4TokenScope;this.m5TokenScope=m5TokenScope;this.m6TokenScope=m6TokenScope;
-        var factory=new JdkClientHttpRequestFactory(java.net.http.HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
+        var factory=new JdkClientHttpRequestFactory(java.net.http.HttpClient.newBuilder()
+                .version(java.net.http.HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(3)).build());
         factory.setReadTimeout(Duration.ofSeconds(5));client=RestClient.builder().requestFactory(factory).build();
         var m5Factory=new JdkClientHttpRequestFactory(java.net.http.HttpClient.newBuilder().connectTimeout(Duration.ofMillis(m5ResponseTimeoutMs)).build());
         m5Factory.setReadTimeout(Duration.ofMillis(m5ResponseTimeoutMs));m5Client=RestClient.builder().requestFactory(m5Factory).build();

@@ -4,6 +4,18 @@ Microservicio del TPI Desarrollo de Software 2026. Administra perfiles de
 conductores, vehículos, documentación, habilitación y disponibilidad. M3 es dueño
 de sus datos; M1 sólo aporta identidad y acceso mediante el `sub` del JWT.
 
+Para la **defensa final con M1 + M3 + M4 locales, sin M5/M6**, ejecutar:
+
+```bash
+bash scripts/defensa.sh iniciar
+bash scripts/defensa.sh estado
+```
+
+Guía de demo, credenciales locales y recorrido de código para los diez integrantes:
+[DEFENSA_TPI.md](DEFENSA_TPI.md). La primera preparación descarga y compila;
+los arranques siguientes reutilizan imágenes locales. Después de cambiar código,
+usar `bash scripts/defensa.sh preparar` para reconstruir M3.
+
 ## 1. Iniciar la aplicación
 
 Se requiere **Java 21** y PostgreSQL con `initdb`, `pg_ctl`, `psql` y `createdb`.
@@ -83,7 +95,7 @@ PostgreSQL.
 | `/ui/documents` | Licencias, seguros y cédulas con su revisión |
 | `/ui/qualification` | Estado de habilitación y decisiones |
 | `/ui/availability` | Solicitud de disponibilidad, confirmación y reintento hacia M4 |
-| `/ui/customer-ratings` | Valoraciones de clientes verificadas con M6 |
+| `/ui/customer-ratings` | Valoraciones; contexto local en defensa, M6 fuera de ese perfil |
 | `/ui/operator/drivers` | Revisión administrativa de conductores y documentos |
 
 Una aprobación exige documentación vigente y aprobada. Corregir un documento
@@ -92,8 +104,8 @@ automáticamente. Las decisiones registran motivo, actor, fecha y versión. Los
 cambios relevantes incrementan la versión del conductor y REST devuelve `ETag`.
 
 M4 recibe disponibilidad mediante outbox transaccional, reintentos y control de
-versiones. M6 valida que el viaje pertenece al conductor y está `COMPLETED`
-antes de guardar una valoración. Los errores REST usan RFC 9457,
+versiones. El proveedor de contexto de viaje valida que pertenece al conductor y está `COMPLETED`
+antes de guardar una valoración: en el perfil `defensa` es local y no consulta M6. Los errores REST usan RFC 9457,
 `application/problem+json`.
 
 ## 3. Módulos y arquitectura

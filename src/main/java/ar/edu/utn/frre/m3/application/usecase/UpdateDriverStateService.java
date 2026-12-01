@@ -4,6 +4,7 @@ import ar.edu.utn.frre.m3.application.location.LocationSimulationService;
 import ar.edu.utn.frre.m3.application.port.AuditLogRepository;
 import ar.edu.utn.frre.m3.application.port.AvailabilityIntentRepository;
 import ar.edu.utn.frre.m3.application.port.DriverRepository;
+import ar.edu.utn.frre.m3.application.port.DocumentRepository;
 import ar.edu.utn.frre.m3.application.port.OutboxRepository;
 import ar.edu.utn.frre.m3.application.port.UnitOfWork;
 import ar.edu.utn.frre.m3.application.port.VehicleRepository;
@@ -24,7 +25,7 @@ import java.util.UUID;
  * estado, el vehículo activo y la ubicación:
  * <ul>
  *   <li>{@code DESCONECTADO} y {@code CONECTADO} se aceptan siempre, también desde {@code OCUPADO}.</li>
- *   <li>{@code DISPONIBLE} exige habilitación y vehículo activo aprobados ({@link DispatchQualification}); si no, 422.
+ *   <li>{@code DISPONIBLE} exige conductor, vehículo y documentos aprobados y vigentes.
  *       Desde {@code DESCONECTADO} también conecta; desde {@code OCUPADO} libera.</li>
  *   <li>Quitar el vehículo activo o cambiarlo por uno no aprobado estando DISPONIBLE pasa a CONECTADO.</li>
  *   <li>Latitud y longitud (siempre juntas) se guardan con la hora del servidor.</li>
@@ -45,10 +46,11 @@ public class UpdateDriverStateService {
     private final LocationSimulationService locations;
     private final DriverOperationalStatusService status;
     private final Clock clock;
+    private final DocumentRepository documents;
 
     public UpdateDriverStateService(DriverRepository drivers, VehicleRepository vehicles, AvailabilityIntentRepository intents,
             OutboxRepository outbox, AuditLogRepository audit, UnitOfWork transactions, DriverOccupancyService occupancy,
-            LocationSimulationService locations, DriverOperationalStatusService status, Clock clock) {
+            LocationSimulationService locations, DriverOperationalStatusService status, Clock clock, DocumentRepository documents) {
         this.drivers = Objects.requireNonNull(drivers);
         this.vehicles = Objects.requireNonNull(vehicles);
         this.intents = Objects.requireNonNull(intents);
@@ -59,6 +61,7 @@ public class UpdateDriverStateService {
         this.locations = Objects.requireNonNull(locations);
         this.status = Objects.requireNonNull(status);
         this.clock = Objects.requireNonNull(clock);
+        this.documents = Objects.requireNonNull(documents);
     }
 
     public DriverOperationalStatusService.Status execute(UpdateDriverStateCommand c) {
@@ -108,6 +111,7 @@ public class UpdateDriverStateService {
                 default -> {
                     if (!DispatchQualification.isDispatchable(driver, vehicle))
                         throw new DriverNotQualifiedException(driverId, "El conductor debe estar habilitado y tener un vehículo activo habilitado.");
+                    validateDocuments(driverId, vehicle);
                     connected = true; available = true;
                 }
             }
@@ -136,5 +140,19 @@ public class UpdateDriverStateService {
                 "connected=" + saved.isConnected() + ", available=" + saved.isAvailable() + ", occupied=" + saved.isOccupied()
                         + ", vehicleId=" + saved.getVehicleId() + ", desiredVersion=" + saved.getDesiredVersion());
         outbox.enqueue(saved, c.correlationId());
+    }
+
+    /** Reutiliza la validación documental de la habilitación antes de permitir DISPONIBLE. */
+    private void validateDocuments(UUID driverId, Vehicle vehicle) {
+        Instant now = clock.instant();
+        var license = documents.findCurrentLicenseByDriverId(driverId).orElse(null);
+        QualificationService.requireValid(license, now, "licencia");
+        QualificationService.requireValid(documents.findCurrentByVehicleIdAndType(vehicle.getId(),
+                ar.edu.utn.frre.m3.domain.DocumentType.INSURANCE).orElse(null), now, "seguro");
+        QualificationService.requireValid(documents.findCurrentByVehicleIdAndType(vehicle.getId(),
+                ar.edu.utn.frre.m3.domain.DocumentType.VEHICLE_REGISTRATION).orElse(null), now, "cédula");
+        var service = ar.edu.utn.frre.m3.domain.ServiceType.valueOf(vehicle.getVehicleType());
+        if (!license.getServiceTypes().contains(service) || !vehicle.getServiceTypes().contains(service.name()))
+            throw new DriverNotQualifiedException(driverId, "La licencia y el vehículo deben permitir el servicio seleccionado.");
     }
 }

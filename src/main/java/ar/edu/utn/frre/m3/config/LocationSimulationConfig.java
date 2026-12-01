@@ -46,9 +46,9 @@ public class LocationSimulationConfig {
             VehicleRepository vehicles, AvailabilityIntentRepository intents, ar.edu.utn.frre.m3.application.port.OutboxRepository outbox,
             ar.edu.utn.frre.m3.application.port.AuditLogRepository audit, ar.edu.utn.frre.m3.application.port.UnitOfWork transactions,
             ar.edu.utn.frre.m3.application.usecase.DriverOccupancyService occupancy, LocationSimulationService locations,
-            DriverOperationalStatusService status, Clock clock) {
+            DriverOperationalStatusService status, Clock clock, DocumentRepository documents) {
         return new ar.edu.utn.frre.m3.application.usecase.UpdateDriverStateService(drivers, vehicles, intents, outbox, audit,
-                transactions, occupancy, locations, status, clock);
+                transactions, occupancy, locations, status, clock, documents);
     }
 
     /** T8 · Solicitudes del contrato M3 2.0.0 y lotes de M5 1.5.3; al aceptar confirma con M5 y ocupa al conductor. */

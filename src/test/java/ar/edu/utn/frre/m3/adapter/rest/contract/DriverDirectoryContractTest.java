@@ -72,6 +72,7 @@ class DriverDirectoryContractTest {
         var license = Document.createPendingLicense(ana, "LIC-12345678", now.minusSeconds(86_400), now.plusSeconds(86_400 * 365),
                 Set.of(ServiceType.AUTO), "https://storage.example.com/licencias/1.pdf", 1, 1);
         license.review(ReviewDecision.APPROVED, "ok", "operator", 1); documents.save(license);
+        ar.edu.utn.frre.m3.support.ApprovedDocuments.save(documents, ana, car);
         // Beto: perfil viejo, sin DNI, teléfono ni email; pendiente y desconectado.
         drivers.saveAndFlush(new DriverJpaEntity(beto, "beto-" + beto, "Beto", "PENDING", 1L, now, now));
         entities.flush();
@@ -181,12 +182,6 @@ class DriverDirectoryContractTest {
 
     @Test @DisplayName("GET /vehiculos/{id}: seguro → SEGURO y cédula → CEDULA_VERDE")
     void vehicleDocumentsMapKnownTypes() throws Exception {
-        Instant now = Instant.now();
-        for (var type : List.of(DocumentType.INSURANCE, DocumentType.VEHICLE_REGISTRATION)) {
-            var doc = Document.createPendingRevision(ana, car, type, "DOC-" + type, "Emisor", now.minusSeconds(60), now.plusSeconds(86_400), null, 1);
-            doc.review(ReviewDecision.APPROVED, "ok", "operator", 1); documents.save(doc);
-        }
-        entities.flush();
         JsonNode docs = json("/api/v1/conductores/" + ana + "/vehiculos/" + car).get("documentos");
         Set<String> tipos = new HashSet<>(); docs.forEach(d -> tipos.add(d.get("tipo").asText()));
         assertEquals(Set.of("SEGURO", "CEDULA_VERDE"), tipos);
