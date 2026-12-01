@@ -62,10 +62,19 @@ public class UpdateDriverStateService {
     }
 
     public DriverOperationalStatusService.Status execute(UpdateDriverStateCommand c) {
-        validateShape(c);
-        transactions.executeInTransaction(() -> apply(c));
+        change(c);
         if (c.latitude() != null) locations.recordReportedLocation(c.driverId(), c.latitude(), c.longitude());
         return status.status(c.driverId());
+    }
+
+    /**
+     * Aplica el estado pedido con las reglas de arriba, sin ubicación ni respuesta. Lo usa también la pantalla
+     * "Disponibilidad" ({@link RequestAvailabilityService}), así las dos puertas deciden igual (hallazgo E4).
+     * Si ya hay una transacción abierta, se suma a ella.
+     */
+    public void change(UpdateDriverStateCommand c) {
+        validateShape(c);
+        transactions.executeInTransaction(() -> apply(c));
     }
 
     private static void validateShape(UpdateDriverStateCommand c) {

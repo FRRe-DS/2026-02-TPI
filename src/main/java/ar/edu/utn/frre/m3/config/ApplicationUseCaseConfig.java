@@ -17,6 +17,7 @@ import ar.edu.utn.frre.m3.application.usecase.RegisterVehicleDocumentService;
 import ar.edu.utn.frre.m3.application.usecase.RegisterVehicleDocumentUseCase;
 import ar.edu.utn.frre.m3.application.usecase.RequestAvailabilityService;
 import ar.edu.utn.frre.m3.application.usecase.RequestAvailabilityUseCase;
+import ar.edu.utn.frre.m3.application.usecase.UpdateDriverStateService;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -133,22 +134,21 @@ public class ApplicationUseCaseConfig {
 
     // ─── HU-10: Request Availability ─────────────────────────────────────────
 
+    /** La pantalla "Disponibilidad" decide con la misma lógica que "Quedar disponible" (hallazgo E4). */
     @Bean
     public RequestAvailabilityUseCase requestAvailabilityUseCase(
             DriverRepository driverRepository,
             AvailabilityIntentRepository availabilityIntentRepository,
-            AuditLogRepository auditLogRepository,
-            OutboxRepository outboxRepository,
+            VehicleRepository vehicles,
             IdempotencyRepository idempotencyRepository,
             UnitOfWork unitOfWork,
-            Clock systemClock, DocumentRepository documents, VehicleRepository vehicles) {
+            UpdateDriverStateService updateDriverStateService) {
         return new RequestAvailabilityService(
                 driverRepository,
                 availabilityIntentRepository,
-                auditLogRepository,
-                outboxRepository,
+                vehicles,
                 idempotencyRepository,
                 unitOfWork,
-                systemClock,documents,vehicles);
+                updateDriverStateService);
     }
 }

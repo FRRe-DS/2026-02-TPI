@@ -42,7 +42,7 @@ public class DispatchabilityMonitorService {
         for (AvailabilityIntent candidate : intents.findConnected()) {
             if (!candidate.isConnected() || !candidate.isAvailable() || candidate.isOccupied()) continue;
             if (dispatchable(candidate)) continue;
-            if (downgrade(candidate.getDriverId())) changed++;
+            if (downgradeIfUndispatchable(candidate.getDriverId())) changed++;
         }
         return changed;
     }
@@ -53,7 +53,11 @@ public class DispatchabilityMonitorService {
         return DispatchQualification.isDispatchable(driver, vehicle);
     }
 
-    private boolean downgrade(UUID driverId) {
+    /**
+     * Si el conductor está DISPONIBLE (y no OCUPADO) pero ya no es apto, lo pasa a CONECTADO y encola el aviso a M4.
+     * Lo usa también el control de vencimientos, en su misma transacción. Devuelve si hubo cambio.
+     */
+    public boolean downgradeIfUndispatchable(UUID driverId) {
         return transactions.executeInTransaction(() -> {
             Driver driver = drivers.findByIdWithPessimisticLock(driverId).orElse(null);
             AvailabilityIntent intent = intents.findByDriverId(driverId).orElse(null);
