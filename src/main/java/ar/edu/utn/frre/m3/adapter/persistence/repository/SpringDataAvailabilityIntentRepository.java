@@ -1,6 +1,7 @@
 package ar.edu.utn.frre.m3.adapter.persistence.repository;
 
 import ar.edu.utn.frre.m3.adapter.persistence.entity.AvailabilityIntentJpaEntity;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,6 +15,8 @@ public interface SpringDataAvailabilityIntentRepository
     extends JpaRepository<AvailabilityIntentJpaEntity, UUID> {
 
     Optional<AvailabilityIntentJpaEntity> findByDriverId(UUID driverId);
+
+    List<AvailabilityIntentJpaEntity> findByDriverIdIn(Collection<UUID> driverIds);
 
     List<AvailabilityIntentJpaEntity> findByConnectedTrue();
 }

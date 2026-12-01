@@ -55,7 +55,9 @@ class SolicitudesContractTest {
     @DynamicPropertySource
     static void m5(DynamicPropertyRegistry r) {
         r.add("m3.integration.m5-base-url", M5::baseUrl);
-        r.add("m3.integration.m5-response-timeout-ms", () -> "300");
+        // El mismo límite que en producción (contrato M3 2.0.0: M5 confirma en hasta 2 s). Con 300 ms la prueba de 409
+        // fallaba en el CI de GitHub, que es más lento que una compu local.
+        r.add("m3.integration.m5-response-timeout-ms", () -> "2000");
     }
 
     @AfterAll static void stop() { M5.server.stop(0); }
@@ -256,10 +258,13 @@ class SolicitudesContractTest {
         assertEquals("OCUPADO", estadoDeAna());
     }
 
-    @Test @DisplayName("M5 no valida la aceptación (409): 409 TRANSICION_INVALIDA y sigue PENDIENTE")
+    @Test @DisplayName("M5 no valida la aceptación (409), aunque tarde medio segundo: 409 TRANSICION_INVALIDA y sigue PENDIENTE")
     void m5RefusesAcceptanceIs409AndStaysPending() throws Exception {
         UUID s = idOf(deliver(oferta(UUID.randomUUID(), UUID.randomUUID(), vence(30))));
         M5.status.set(409);
+        // M5 lento pero dentro del límite del contrato (2 s): su respuesta vale. Con un límite de prueba de 300 ms esta
+        // prueba fallaba en el CI de GitHub (502), porque la primera respuesta completa de M5 tardó más en esa máquina.
+        M5.delayMs.set(500);
         answer(s, "ACEPTADO").andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("TRANSICION_INVALIDA"));
         mvc.perform(get("/api/v1/conductores/" + ana + "/solicitudes").with(user(subject))).andExpect(jsonPath("$[0].estado").value("PENDIENTE"));
         assertEquals("DISPONIBLE", estadoDeAna());
@@ -269,7 +274,7 @@ class SolicitudesContractTest {
     void slowM5MeansBadGatewayAndNothingChanges() throws Exception {
         UUID s = idOf(deliver(oferta(UUID.randomUUID(), UUID.randomUUID(), vence(30))));
         int outboxBefore = jdbc.queryForObject("select count(*) from outbox", Integer.class);
-        M5.delayMs.set(1000);
+        M5.delayMs.set(3000); // más que el límite de 2 s
         answer(s, "ACEPTADO").andExpect(status().isBadGateway()).andExpect(jsonPath("$.codigo").value("M5_NO_DISPONIBLE"));
         mvc.perform(get("/api/v1/conductores/" + ana + "/solicitudes").with(user(subject))).andExpect(jsonPath("$[0].estado").value("PENDIENTE"));
         assertEquals("DISPONIBLE", estadoDeAna());

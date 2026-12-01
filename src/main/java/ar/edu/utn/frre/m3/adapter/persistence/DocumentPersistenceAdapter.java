@@ -8,6 +8,7 @@ import ar.edu.utn.frre.m3.domain.Document;
 import ar.edu.utn.frre.m3.domain.DocumentType;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -53,6 +54,14 @@ public class DocumentPersistenceAdapter implements DocumentRepository {
     public Optional<Document> findCurrentLicenseByDriverId(UUID driverId) {
         return repository.findByDriverIdAndDocumentTypeAndVehicleIdIsNullAndCurrentTrue(driverId, DocumentType.LICENSE)
                 .map(mapper::toDomain);
+    }
+
+    @Override
+    public List<Document> findCurrentLicensesByDriverIds(Collection<UUID> driverIds) {
+        return IdBatches.of(driverIds).stream()
+                .flatMap(batch -> repository.findCurrentDriverDocuments(batch, DocumentType.LICENSE).stream())
+                .map(mapper::toDomain)
+                .toList();
     }
 
     @Override

@@ -10,15 +10,23 @@ import ar.edu.utn.frre.m3.domain.Driver;
 import ar.edu.utn.frre.m3.domain.QualificationStatus;
 import ar.edu.utn.frre.m3.domain.Vehicle;
 import ar.edu.utn.frre.m3.domain.exception.DriverNotFoundException;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Contrato M3 2.0.0 · {@code GET /conductores} y {@code GET /conductores/{id}}: arma la vista {@code ConductorConUbicacion}
  * (datos personales, licencia vigente, vehículos, estado operativo, ubicación guardada y calificaciones).
- * El listado se filtra en memoria: alcanza para la cantidad de conductores del TP.
+ *
+ * <p>El listado junta los datos de todos los conductores con un número fijo de consultas (una por tabla), no una tanda
+ * por conductor: con k6 y 50 usuarios, armar cada conductor por separado llevaba la respuesta a 10,9 s. Los filtros se
+ * aplican en memoria y en orden, para no leer lo que después se descarta: habilitación (está en el conductor), después
+ * estado y vehículos, y recién al final licencia, calificaciones y ubicación de los que quedaron.
  */
 public class DriverDirectoryService {
 
@@ -41,25 +49,52 @@ public class DriverDirectoryService {
         this.ratings = Objects.requireNonNull(ratings);
     }
 
+    private static final DriverFilter NO_FILTER = new DriverFilter(null, null, null, null);
+
     public DriverView get(UUID driverId) {
-        return view(drivers.findById(driverId).orElseThrow(() -> new DriverNotFoundException(driverId)));
+        return views(List.of(drivers.findById(driverId).orElseThrow(() -> new DriverNotFoundException(driverId))), NO_FILTER).get(0);
     }
 
     public List<DriverView> list(DriverFilter filter) {
-        return drivers.findAll().stream().map(this::view).filter(v -> matches(v, filter)).toList();
+        return views(drivers.findAll(), filter);
     }
 
-    private DriverView view(Driver d) {
-        UUID id = d.getId();
-        return new DriverView(d, status.status(id), status.location(id), vehicles.findByDriverId(id),
-                documents.findCurrentLicenseByDriverId(id).orElse(null), ratings.summary(id));
+    private List<DriverView> views(List<Driver> all, DriverFilter f) {
+        List<Driver> candidates = all.stream().filter(d -> habilitadoMatches(d, f)).toList();
+        if (candidates.isEmpty()) return List.of();
+
+        Map<UUID, List<Vehicle>> vehiclesByDriver = vehicles.findByDriverIds(ids(candidates)).stream()
+                .collect(Collectors.groupingBy(Vehicle::getDriverId, LinkedHashMap::new, Collectors.toList()));
+        Map<UUID, DriverOperationalStatusService.Status> statuses = status.statuses(candidates, vehiclesByDriver);
+        List<Driver> matching = candidates.stream()
+                .filter(d -> matches(statuses.get(d.getId()), vehiclesOf(vehiclesByDriver, d), f)).toList();
+        if (matching.isEmpty()) return List.of();
+
+        List<UUID> ids = ids(matching);
+        Map<UUID, Document> licenses = new HashMap<>();
+        documents.findCurrentLicensesByDriverIds(ids).forEach(license -> licenses.put(license.getDriverId(), license));
+        Map<UUID, RatingSummary> summaries = ratings.summaries(ids);
+        Map<UUID, DriverOperationalStatusService.LastLocation> locations = status.locations(ids);
+        return matching.stream().map(d -> new DriverView(d, statuses.get(d.getId()), locations.get(d.getId()),
+                vehiclesOf(vehiclesByDriver, d), licenses.get(d.getId()), summaries.get(d.getId()))).toList();
     }
 
-    private static boolean matches(DriverView v, DriverFilter f) {
-        if (f.estado() != null && v.status().state() != f.estado()) return false;
-        if (f.habilitado() != null && (v.driver().getQualificationStatus() == QualificationStatus.APPROVED) != f.habilitado()) return false;
-        if (f.tipoVehiculo() != null && v.vehicles().stream().noneMatch(car -> f.tipoVehiculo().equalsIgnoreCase(car.getVehicleType()))) return false;
-        if (f.tipoServicio() != null && v.vehicles().stream().noneMatch(car -> "APPROVED".equals(car.getQualificationStatus())
+    private static List<UUID> ids(List<Driver> drivers) {
+        return drivers.stream().map(Driver::getId).toList();
+    }
+
+    private static List<Vehicle> vehiclesOf(Map<UUID, List<Vehicle>> vehiclesByDriver, Driver d) {
+        return vehiclesByDriver.getOrDefault(d.getId(), List.of());
+    }
+
+    private static boolean habilitadoMatches(Driver d, DriverFilter f) {
+        return f.habilitado() == null || (d.getQualificationStatus() == QualificationStatus.APPROVED) == f.habilitado();
+    }
+
+    private static boolean matches(DriverOperationalStatusService.Status status, List<Vehicle> cars, DriverFilter f) {
+        if (f.estado() != null && status.state() != f.estado()) return false;
+        if (f.tipoVehiculo() != null && cars.stream().noneMatch(car -> f.tipoVehiculo().equalsIgnoreCase(car.getVehicleType()))) return false;
+        if (f.tipoServicio() != null && cars.stream().noneMatch(car -> "APPROVED".equals(car.getQualificationStatus())
                 && offers(car.getServiceCategories(), f.tipoServicio()))) return false;
         return true;
     }

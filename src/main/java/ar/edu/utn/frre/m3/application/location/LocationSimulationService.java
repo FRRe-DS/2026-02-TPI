@@ -11,6 +11,9 @@ import ar.edu.utn.frre.m3.domain.Vehicle;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -131,8 +134,31 @@ public class LocationSimulationService {
     public LocationSnapshot currentLocation(UUID driverId) {
         LocationSnapshot cached = positions.get(driverId);
         if (cached != null) return cached;
-        return locationStore.find(driverId).map(stored -> positions.computeIfAbsent(driverId, id -> new LocationSnapshot(id,
-                stored.latitude(), stored.longitude(), OffsetDateTime.ofInstant(stored.recordedAt(), ARGENTINA), false))).orElse(null);
+        return locationStore.find(driverId).map(this::remember).orElse(null);
+    }
+
+    /**
+     * Igual que {@link #currentLocation} para varios conductores ({@code GET /conductores}): lo que no está en memoria se
+     * lee de la base en una sola consulta. Los conductores sin ubicación no aparecen en el resultado.
+     */
+    public Map<UUID, LocationSnapshot> currentLocations(Collection<UUID> driverIds) {
+        Map<UUID, LocationSnapshot> found = new HashMap<>();
+        List<UUID> missing = new ArrayList<>();
+        for (UUID driverId : driverIds) {
+            LocationSnapshot cached = positions.get(driverId);
+            if (cached != null) found.put(driverId, cached);
+            else missing.add(driverId);
+        }
+        if (!missing.isEmpty()) {
+            locationStore.findByDriverIds(missing).forEach(stored -> found.put(stored.driverId(), remember(stored)));
+        }
+        return found;
+    }
+
+    /** Guarda en memoria la ubicación leída de la base (si mientras tanto llegó una más nueva, gana esa). */
+    private LocationSnapshot remember(DriverLocation stored) {
+        return positions.computeIfAbsent(stored.driverId(), id -> new LocationSnapshot(id,
+                stored.latitude(), stored.longitude(), OffsetDateTime.ofInstant(stored.recordedAt(), ARGENTINA), false));
     }
 
     /**
