@@ -3,9 +3,14 @@ package ar.edu.utn.frre.m3.adapter.persistence;
 import ar.edu.utn.frre.m3.application.location.DriverLocation;
 import ar.edu.utn.frre.m3.application.port.DriverLocationRepository;
 import java.sql.Timestamp;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -15,18 +20,29 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class DriverLocationPersistenceAdapter implements DriverLocationRepository {
 
+    private static final String SELECT = "select driver_id, latitude, longitude, recorded_at from driver_locations ";
+    private static final RowMapper<DriverLocation> ROW = (r, n) ->
+            new DriverLocation(r.getObject(1, UUID.class), r.getDouble(2), r.getDouble(3), r.getTimestamp(4).toInstant());
+
     private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate named;
     private volatile Boolean postgres;
 
     public DriverLocationPersistenceAdapter(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+        this.named = new NamedParameterJdbcTemplate(jdbc);
     }
 
     @Override
     public Optional<DriverLocation> find(UUID driverId) {
-        return jdbc.query("select driver_id, latitude, longitude, recorded_at from driver_locations where driver_id=?",
-                (r, n) -> new DriverLocation(r.getObject(1, UUID.class), r.getDouble(2), r.getDouble(3), r.getTimestamp(4).toInstant()),
-                driverId).stream().findFirst();
+        return jdbc.query(SELECT + "where driver_id=?", ROW, driverId).stream().findFirst();
+    }
+
+    @Override
+    public List<DriverLocation> findByDriverIds(Collection<UUID> driverIds) {
+        return IdBatches.of(driverIds).stream()
+                .flatMap(batch -> named.query(SELECT + "where driver_id in (:ids)", Map.of("ids", batch), ROW).stream())
+                .toList();
     }
 
     @Override

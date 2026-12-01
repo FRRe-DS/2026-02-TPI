@@ -11,6 +11,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Map;
 import java.util.List;
 import java.util.Objects;
@@ -54,6 +55,14 @@ public class AvailabilityIntentPersistenceAdapter
     @Override
     public Optional<AvailabilityIntent> findByDriverId(UUID driverId) {
         return intentRepo.findByDriverId(driverId).map(this::toDomain);
+    }
+
+    @Override
+    public List<AvailabilityIntent> findByDriverIds(Collection<UUID> driverIds) {
+        return IdBatches.of(driverIds).stream()
+                .flatMap(batch -> intentRepo.findByDriverIdIn(batch).stream())
+                .map(this::toDomain)
+                .toList();
     }
 
     @Override

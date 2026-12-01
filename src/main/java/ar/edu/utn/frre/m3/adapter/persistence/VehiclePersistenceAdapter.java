@@ -4,6 +4,7 @@ import ar.edu.utn.frre.m3.adapter.persistence.mapper.VehicleMapper;
 import ar.edu.utn.frre.m3.adapter.persistence.repository.SpringDataVehicleRepository;
 import ar.edu.utn.frre.m3.application.port.VehicleRepository;
 import ar.edu.utn.frre.m3.domain.Vehicle;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -50,6 +51,14 @@ public class VehiclePersistenceAdapter implements VehicleRepository {
     public List<Vehicle> findByDriverId(UUID driverId) {
         return repository.findByDriverIdOrderByCreatedAtDesc(driverId)
             .stream()
+            .map(mapper::toDomain)
+            .toList();
+    }
+
+    @Override
+    public List<Vehicle> findByDriverIds(Collection<UUID> driverIds) {
+        return IdBatches.of(driverIds).stream()
+            .flatMap(batch -> repository.findByDriverIdInOrderByCreatedAtDesc(batch).stream())
             .map(mapper::toDomain)
             .toList();
     }

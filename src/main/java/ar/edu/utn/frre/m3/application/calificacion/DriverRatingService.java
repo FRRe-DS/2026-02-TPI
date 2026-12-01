@@ -6,6 +6,8 @@ import ar.edu.utn.frre.m3.application.solicitud.SolicitudRepository;
 import ar.edu.utn.frre.m3.domain.exception.DomainValidationException;
 import ar.edu.utn.frre.m3.domain.exception.DriverNotFoundException;
 import java.time.Clock;
+import java.util.Collection;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
@@ -49,6 +51,11 @@ public class DriverRatingService {
 
     public RatingSummary summary(UUID driverId) {
         return ratings.summary(driverId);
+    }
+
+    /** Resumen de cada conductor pedido, con una sola consulta (para {@code GET /conductores}). */
+    public Map<UUID, RatingSummary> summaries(Collection<UUID> driverIds) {
+        return ratings.summaries(driverIds);
     }
 
     private static CalificacionConductor replay(CalificacionConductor saved, int puntaje) {
