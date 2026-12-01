@@ -62,6 +62,17 @@ public class LocationSimulationConfig {
         return new ar.edu.utn.frre.m3.application.solicitud.DriverOfferService(repo, drivers, status, access, m5, occupancy, transactions, clock);
     }
 
+    /** T8 · Eventos de viaje de M6 por RabbitMQ (el consumidor sólo existe con M6_EVENTS_ENABLED=true). */
+    @Bean
+    public ar.edu.utn.frre.m3.application.viaje.TripEventService tripEventService(
+            ar.edu.utn.frre.m3.application.viaje.ProcessedEventRepository processed,
+            ar.edu.utn.frre.m3.application.viaje.TripLinkRepository links,
+            ar.edu.utn.frre.m3.application.solicitud.SolicitudRepository offers,
+            ar.edu.utn.frre.m3.application.usecase.DriverOccupancyService occupancy, LocationSimulationService locations,
+            ar.edu.utn.frre.m3.application.port.UnitOfWork transactions, Clock clock) {
+        return new ar.edu.utn.frre.m3.application.viaje.TripEventService(processed, links, offers, occupancy, locations, transactions, clock);
+    }
+
     /** Contrato M3 2.0.0 · GET /conductores y GET /conductores/{id}. */
     @Bean
     public ar.edu.utn.frre.m3.application.usecase.DriverDirectoryService driverDirectoryService(DriverRepository drivers,

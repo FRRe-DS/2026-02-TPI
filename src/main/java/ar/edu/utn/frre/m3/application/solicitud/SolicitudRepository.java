@@ -15,4 +15,9 @@ public interface SolicitudRepository {
     boolean updateIfVersion(Solicitud updated, long expectedVersion);
     /** Hay una oferta ACEPTADO del conductor cuyo {@code id_viaje} o {@code solicitud_id} de M5 es el valor dado. */
     boolean existsAccepted(UUID driverId, UUID idViajeOSolicitud);
+    /** La oferta ACEPTADO del conductor para esa solicitud de M5 (la que completa {@code TripCreated} de M6). */
+    default Optional<Solicitud> findAcceptedBySolicitudM5(UUID driverId, UUID solicitudIdM5) {
+        return findByDriver(driverId).stream()
+                .filter(s -> s.estado() == EstadoSolicitud.ACEPTADO && solicitudIdM5.equals(s.solicitudIdM5())).findFirst();
+    }
 }

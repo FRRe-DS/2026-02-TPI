@@ -60,14 +60,19 @@ public class SolicitudPersistenceAdapter implements SolicitudRepository {
 
     @Override
     public boolean updateIfVersion(Solicitud s, long expectedVersion) {
-        return jdbc.update("update driver_offers set estado=?, respuesta=?, hora_rta=?, version=? where id=? and version=?",
-                s.estado().name(), s.respuesta(), s.horaRta() == null ? null : Timestamp.from(s.horaRta()), s.version(), s.id(), expectedVersion) == 1;
+        return jdbc.update("update driver_offers set estado=?, respuesta=?, hora_rta=?, id_viaje=?, version=? where id=? and version=?",
+                s.estado().name(), s.respuesta(), s.horaRta() == null ? null : Timestamp.from(s.horaRta()), s.idViaje(), s.version(),
+                s.id(), expectedVersion) == 1;
     }
 
     @Override
     public boolean existsAccepted(UUID driverId, UUID idViajeOSolicitud) {
+        // T8: también vale el tripId de M6 vinculado (TripCreated) a la solicitud de M5 de la oferta, aunque la oferta
+        // todavía no tenga id_viaje (TripCreated pudo llegar antes de que quedara ACEPTADO).
         Integer count = jdbc.queryForObject("select count(*) from driver_offers where driver_id=? and estado='ACEPTADO' "
-                + "and (id_viaje=? or solicitud_id_m5=?)", Integer.class, driverId, idViajeOSolicitud, idViajeOSolicitud);
+                + "and (id_viaje=? or solicitud_id_m5=? or exists (select 1 from trip_links l where l.trip_id=? "
+                + "and l.driver_id=driver_offers.driver_id and l.request_id=driver_offers.solicitud_id_m5))",
+                Integer.class, driverId, idViajeOSolicitud, idViajeOSolicitud, idViajeOSolicitud);
         return count != null && count > 0;
     }
 }

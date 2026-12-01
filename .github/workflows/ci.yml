@@ -29,11 +29,26 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # T8: broker para la prueba de punta a punta de los eventos de M6 (M6EventsRabbitTest). Sin él, esas pruebas se
+      # omitirían y el CI no permite pruebas omitidas.
+      rabbitmq:
+        image: rabbitmq:3.13-management-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: m3_user
+          RABBITMQ_DEFAULT_PASS: m3_password
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 5s
+          --health-timeout 10s
+          --health-retries 20
 
     env:
       M3_PG_TEST_URL: jdbc:postgresql://localhost:5432/m3_db
       M3_PG_TEST_USER: m3_user
       M3_PG_TEST_PASSWORD: m3_password
+      M3_RABBIT_TEST_URL: amqp://m3_user:m3_password@localhost:5672
 
     steps:
       - name: Clonar repositorio

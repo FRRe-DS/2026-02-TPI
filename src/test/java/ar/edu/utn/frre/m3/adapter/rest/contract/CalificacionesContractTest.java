@@ -6,6 +6,8 @@ import ar.edu.utn.frre.m3.application.solicitud.EstadoSolicitud;
 import ar.edu.utn.frre.m3.application.solicitud.PuntoViaje;
 import ar.edu.utn.frre.m3.application.solicitud.Solicitud;
 import ar.edu.utn.frre.m3.application.solicitud.SolicitudRepository;
+import ar.edu.utn.frre.m3.application.viaje.TripLink;
+import ar.edu.utn.frre.m3.application.viaje.TripLinkRepository;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import static org.hamcrest.Matchers.endsWith;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -32,6 +35,7 @@ class CalificacionesContractTest {
     @Autowired MockMvc mvc;
     @Autowired SpringDataDriverRepository drivers;
     @Autowired SolicitudRepository offers;
+    @Autowired TripLinkRepository links;
 
     UUID ana, viaje, solicitudM5;
 
@@ -85,5 +89,39 @@ class CalificacionesContractTest {
     @Test @DisplayName("Oferta que llegó por lote (sin id_viaje): se acepta si M6 manda el requestId (= solicitud_id de M5)")
     void batchOfferIsMatchedBySolicitudId() throws Exception {
         rate(solicitudM5, 5).andExpect(status().isCreated()).andExpect(jsonPath("$.id_viaje").value(solicitudM5.toString()));
+    }
+
+    /** Otra oferta ACEPTADO de Ana que llegó por lote: sin id_viaje, con el solicitud_id de M5 dado. */
+    Solicitud batchOfferOfAna(UUID solicitudId) {
+        Instant now = Instant.now();
+        var punto = new PuntoViaje(-27.45, -58.98, null);
+        var offer = new Solicitud(UUID.randomUUID(), ana, UUID.randomUUID(), null, solicitudId, "PASAJEROS", punto, punto,
+                EstadoSolicitud.ACEPTADO, now.plusSeconds(30), "ACEPTADO", now, now, 1);
+        offers.insert(offer);
+        return offer;
+    }
+
+    @Test @DisplayName("T8 · Oferta por lote sin id_viaje: M6 la califica con su tripId gracias al vínculo de TripCreated")
+    void batchOfferIsMatchedByTripLink() throws Exception {
+        UUID solicitud = UUID.randomUUID(), tripM6 = UUID.randomUUID();
+        batchOfferOfAna(solicitud);
+        links.link(new TripLink(solicitud, tripM6, ana, Instant.now()));
+        rate(tripM6, 4).andExpect(status().isCreated()).andExpect(jsonPath("$.id_viaje").value(tripM6.toString()));
+    }
+
+    @Test @DisplayName("T8 · Un vínculo de otro conductor no sirve para calificar a Ana: 404")
+    void tripLinkOfAnotherDriverDoesNotMatch() throws Exception {
+        UUID solicitud = UUID.randomUUID(), tripM6 = UUID.randomUUID();
+        batchOfferOfAna(solicitud);
+        links.link(new TripLink(solicitud, tripM6, UUID.randomUUID(), Instant.now()));
+        rate(tripM6, 4).andExpect(status().isNotFound());
+    }
+
+    @Test @DisplayName("T8 · El id_viaje que completa TripCreated queda guardado en la oferta")
+    void withIdViajeIsSaved() {
+        UUID tripM6 = UUID.randomUUID();
+        Solicitud offer = batchOfferOfAna(UUID.randomUUID());
+        assertTrue(offers.updateIfVersion(offer.withIdViaje(tripM6), offer.version()));
+        assertEquals(tripM6, offers.findById(offer.id()).orElseThrow().idViaje());
     }
 }
