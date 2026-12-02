@@ -1,17 +1,14 @@
 # Complementa compose.yaml. No levanta M5, M6 ni RabbitMQ.
 services:
-  keycloak:
-    volumes: !override
-      - ./.local/defensa/keycloak:/opt/keycloak/data/import:ro
-
   m3-app:
     image: m3-defensa:local
     environment:
       SPRING_PROFILES_ACTIVE: docker,defensa
       M4_BASE_URL: ${M4_BASE_URL:-http://m4:8000}
-      OIDC_TECH_TOKEN_URI: http://keycloak:8080/realms/ds-2025-realm/protocol/openid-connect/token
-      OIDC_TECH_CLIENT_ID: m3-m4-demo
-      OIDC_TECH_CLIENT_SECRET: ${M3_TECH_SECRET:?Ejecutar bash scripts/defensa.sh iniciar}
+      OIDC_TECH_TOKEN_URI: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/token
+      # Cliente oficial de nuestro grupo en el realm de la cátedra (rol conductores-be).
+      OIDC_TECH_CLIENT_ID: grupo-02
+      OIDC_TECH_CLIENT_SECRET: ${M3_TECH_CLIENT_SECRET:?Ejecutar bash scripts/defensa.sh iniciar}
       M6_SYNC_ENABLED: "false"
       M6_EVENTS_ENABLED: "false"
       DEMO_ACCESS_ENABLED: "false"
@@ -29,7 +26,7 @@ services:
       DATABASE_URL: postgresql+psycopg2://m4_local:${M3_TECH_SECRET}@m4-postgres:5432/m4_db
       REDIS_HOST: m4-redis
       REDIS_PORT: "6379"
-      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/ds-2025-realm/protocol/openid-connect/certs
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/certs
       M3_BASE_URL: http://m3-app:3003/api/v1
       OTEL_SDK_DISABLED: "true"
       LOG_LEVEL: INFO

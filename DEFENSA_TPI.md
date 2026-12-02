@@ -61,7 +61,7 @@ La UI funcional usa `workspace.html`, `profile.html`, `driver-documents.html`, e
 
 ### Preparación antes del día de presentación
 
-Requisitos: Docker funcionando y Docker Compose **2.24.4 o posterior** (`!override`). No instalar Java, Python, Node ni PostgreSQL en la PC. La primera preparación necesita Internet para descargar imágenes y dependencias; hacerlo antes de la presentación. Conservar las imágenes y volúmenes locales. Los arranques siguientes usan la imagen `m3-defensa:local` sin reconstruirla. Si cambiamos código, ejecutar `bash scripts/defensa.sh preparar` con anticipación para reconstruir M3.
+Requisitos: Docker funcionando y Docker Compose 2. En Windows ejecutar los comandos desde Git Bash. No instalar Java, Python, Node ni PostgreSQL en la PC. La primera preparación necesita Internet para descargar imágenes y dependencias; hacerlo antes de la presentación. Conservar las imágenes y volúmenes locales. Los arranques siguientes usan la imagen `m3-defensa:local` sin reconstruirla. Si cambiamos código, ejecutar `bash scripts/defensa.sh preparar` con anticipación para reconstruir M3.
 
 Desde la raíz del repositorio:
 
@@ -70,7 +70,7 @@ bash scripts/defensa.sh iniciar
 bash scripts/defensa.sh estado
 ```
 
-`iniciar` genera un secreto técnico local en `.env.defensa`, prepara una copia del realm en `.local/defensa/keycloak`, levanta todos los contenedores y carga `scripts/seed-local.sql`. Ambos destinos están ignorados por Git. No comparte ni modifica el realm de la cátedra. No cambia las cuentas ni el flujo de login existentes.
+`iniciar` genera `.env.defensa` (ignorado por Git) con la clave local de la base de M4 y el secreto del cliente `grupo-02`, levanta todos los contenedores y carga `scripts/seed-local.sql`. M1 es el Keycloak 23.0.6 con el realm de la cátedra `ds-2026-realm` (`scripts/keycloak/ds-2026-realm.json`): clientes `grupo-XX` sin cambios más la extensión local de M3 (cliente web, roles DRIVER/OPERATOR y usuarios de prueba).
 
 M4 se ejecuta con la **imagen oficial** `ghcr.io/frre-ds/m4-g03`, fijada por digest en `compose.defensa.yaml`. Código de esa imagen: commit `ddb6059f87e0f405c1a809b400a2b90f16071b59`. No se clona ni modifica M4. Su PostgreSQL y Redis son dependencias que el propio M4 necesita; M3 no accede a sus tablas ni a su caché.
 
@@ -83,7 +83,7 @@ URLs en el navegador:
 | Swagger de M4 | http://localhost:8004/docs |
 | Ubicación de M3, después del login | http://localhost:3003/ui/location |
 
-Dentro de Docker, M3 llama a `http://m4:8000`, **no a localhost**. `M4_BASE_URL` se configura en el entorno del Compose. La URL pública del issuer es `http://localhost:8080/realms/ds-2025-realm`; el token y JWKS se consultan internamente por `http://keycloak:8080`. La diferencia permite conservar el login del navegador.
+Dentro de Docker, M3 llama a `http://m4:8000`, **no a localhost**. `M4_BASE_URL` se configura en el entorno del Compose. La URL pública del issuer es `http://localhost:8080/realms/ds-2026-realm`; el token y JWKS se consultan internamente por `http://keycloak:8080`. La diferencia permite conservar el login del navegador.
 
 Credenciales **sólo de prueba local**, ya existentes:
 
@@ -132,7 +132,7 @@ Estos comandos se ejecutan desde la raíz, después de `iniciar`:
 
 ```bash
 # M1: debe responder JSON con issuer y endpoints OIDC.
-curl -f http://localhost:8080/realms/ds-2025-realm/.well-known/openid-configuration
+curl -f http://localhost:8080/realms/ds-2026-realm/.well-known/openid-configuration
 # M3 vivo y con su PostgreSQL accesible.
 curl -f http://localhost:3003/health/live
 curl -f http://localhost:3003/health/ready
@@ -279,7 +279,7 @@ Contrato real G03: `PUT /api/v1/conductores/{conductor_id}/estado-operativo`. Cu
 | CONECTADO / OCUPADO | true | false |
 | DESCONECTADO | false | false |
 
-El cliente obtiene un JWT técnico en `ServiceTokenProvider.token`. La copia local del realm agrega el cliente `m3-m4-demo` con rol `conductores-be`, requerido por M4. No se reutiliza la contraseña del conductor para llamadas de backend.
+El cliente obtiene un JWT técnico en `ServiceTokenProvider.token`. M3 usa su cliente oficial del realm de la cátedra, `grupo-02`, con rol `conductores-be`, requerido por M4. No se reutiliza la contraseña del conductor para llamadas de backend.
 
 ## Ubicación simulada y M4
 

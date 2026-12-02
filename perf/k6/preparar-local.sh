@@ -38,15 +38,15 @@ for _ in $(seq 1 60); do
 done
 curl -fsS http://localhost:3003/health/ready >/dev/null
 
-echo "==> Esperando realm ds-2025-realm en Keycloak (:8080)..."
+echo "==> Esperando realm ds-2026-realm en Keycloak (:8080)..."
 for _ in $(seq 1 60); do
-  if curl -fsS http://localhost:8080/realms/ds-2025-realm/.well-known/openid-configuration >/dev/null 2>&1; then
+  if curl -fsS http://localhost:8080/realms/ds-2026-realm/.well-known/openid-configuration >/dev/null 2>&1; then
     echo "    Keycloak listo en http://localhost:8080"
     break
   fi
   sleep 2
 done
-curl -fsS http://localhost:8080/realms/ds-2025-realm/.well-known/openid-configuration >/dev/null
+curl -fsS http://localhost:8080/realms/ds-2026-realm/.well-known/openid-configuration >/dev/null
 
 echo "==> Configurando rol m3_otel, vista observability.available_drivers y conductor semilla DISPONIBLE..."
 python3 observability/setup-local.py

@@ -130,29 +130,40 @@ claves foráneas hacia datos de otros módulos.
 
 ## 4. Integración con M1 / Keycloak
 
-M3 quedó configurado para el realm compartido:
+M3 usa el realm compartido de la cátedra, `ds-2026-realm`
+([FRRe-DS/2026-TPI](https://github.com/FRRe-DS/2026-TPI/tree/main/keycloak)), con Keycloak 23.0.6
+como la cátedra (ese realm no importa en Keycloak 26):
 
 ```text
-Issuer:       http://localhost:8080/realms/ds-2025-realm
-JWKS:         http://localhost:8080/realms/ds-2025-realm/protocol/openid-connect/certs
-Authorization http://localhost:8080/realms/ds-2025-realm/protocol/openid-connect/auth
-Token:        http://localhost:8080/realms/ds-2025-realm/protocol/openid-connect/token
+Issuer:       http://localhost:8080/realms/ds-2026-realm
+JWKS:         http://localhost:8080/realms/ds-2026-realm/protocol/openid-connect/certs
+Authorization http://localhost:8080/realms/ds-2026-realm/protocol/openid-connect/auth
+Token:        http://localhost:8080/realms/ds-2026-realm/protocol/openid-connect/token
 ```
 
-El adaptador valida firma, issuer, audiencia, expiración y `sub`. Acepta roles
-en `realm_access.roles` y en el claim raíz `roles`, formato del realm
-compartido. La web usa Authorization Code con PKCE y callback:
+`scripts/keycloak/ds-2026-realm.json` es el realm oficial **sin cambios en sus clientes
+`grupo-XX`**, más una extensión local de M3: roles `DRIVER`/`OPERATOR`, el cliente web
+`m3-web-client` y los usuarios de prueba. La identidad técnica de M3 es el cliente oficial
+`grupo-02` (rol `conductores-be`, el que exige M4). Los demás módulos usan sus propios
+clientes: M4 `grupo-03`/`grupo-14` (`ubicacion-be`), M5 `grupo-04`/`grupo-13`
+(`solicitud-be`), M6 `grupo-05`/`grupo-12` (`viajes-be`).
+
+El adaptador valida firma, issuer, expiración y `sub`. Los tokens de servicio del realm
+2026 **no traen claim `aud`**, por eso `OIDC_AUDIENCE` queda vacío y no se exige audiencia;
+si se define un valor, se exige. Acepta roles en `realm_access.roles` y en el claim raíz
+`roles`, formato del realm compartido. La autorización por rol se mantiene: por ejemplo
+`GET /api/v1/conductores/{id}/estado` requiere un rol de servicio (`solicitud-be`,
+`ubicacion-be`, `viajes-be`) o ser el propio conductor/operador. La web usa Authorization
+Code con PKCE y callback:
 
 ```text
 http://localhost:3003/login/oauth2/code/keycloak
 ```
 
-M1 debe registrar un cliente web de M3 con ese redirect URI y asignar `DRIVER`
-para el espacio conductor y `OPERATOR` o `ADMIN` para las rutas de operador.
-Las integraciones técnicas necesitan los scopes `m3:eligibility:read` o
-`m3:drivers:read`; los scopes de productos, stock, reservas y envíos no
-autorizan esos endpoints. Si M1 emite audiencia `account`, dejar
-`OIDC_AUDIENCE=account`, valor incluido en `.env.example`.
+El cliente web de M3 usa ese redirect URI; `DRIVER` habilita el espacio conductor y
+`OPERATOR` o `ADMIN` las rutas de operador. Los otros módulos **no necesitan pedir ningún
+scope** (el realm 2026 no define `m3:*`): alcanza con el token `client_credentials` de su
+cliente `grupo-XX`, que ya trae su rol de servicio.
 
 Con M1 en marcha, `/oauth2/authorization/keycloak` verifica el flujo completo.
 Los perfiles `local`, `demo` y `test` usan identidad de desarrollo;

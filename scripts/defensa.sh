@@ -12,27 +12,13 @@ case "${1:-iniciar}" in
         'import secrets; print("M3_TECH_SECRET=" + secrets.token_hex(24))' > .env.defensa.tmp)
       mv .env.defensa.tmp .env.defensa
     fi
-    mkdir -p .local/defensa/keycloak
-    # Copia el realm existente y agrega la identidad técnica para M3 → M4.
-    docker run --rm -i --user "$(id -u):$(id -g)" --env-file .env.defensa \
-      -v "$PWD/scripts/keycloak:/input:ro" -v "$PWD/.local/defensa/keycloak:/output" \
-      --entrypoint python "$M4_IMAGE" - <<'PY'
-import json, os
-from pathlib import Path
-realm = json.loads(Path('/input/realm-m3-local.json').read_text())
-realm['roles']['realm'].append({'name': 'conductores-be'})
-realm['clients'].append({
-    'clientId': 'm3-m4-demo', 'enabled': True, 'protocol': 'openid-connect',
-    'publicClient': False, 'serviceAccountsEnabled': True,
-    'standardFlowEnabled': False, 'secret': os.environ['M3_TECH_SECRET'],
-    'protocolMappers': realm['clients'][0]['protocolMappers']})
-realm['users'].append({
-    'username': 'service-account-m3-m4-demo', 'enabled': True,
-    'serviceAccountClientId': 'm3-m4-demo', 'realmRoles': ['conductores-be']})
-Path('/output/realm-m3-local.json').write_text(json.dumps(realm, indent=2))
-PY
-    chmod 755 .local/defensa/keycloak
-    chmod 644 .local/defensa/keycloak/realm-m3-local.json
+    # Identidad técnica de M3 en el realm ds-2026-realm de la cátedra: cliente grupo-02 (rol conductores-be,
+    # el que exige M4). Su secreto se lee del realm por stdin, sin montar carpetas (funciona igual en Windows).
+    if ! grep -q '^M3_TECH_CLIENT_SECRET=' .env.defensa; then
+      docker run --rm -i --entrypoint python "$M4_IMAGE" -c \
+        'import json,sys; c=[c for c in json.load(sys.stdin)["clients"] if c["clientId"]=="grupo-02"][0]; print("M3_TECH_CLIENT_SECRET="+c["secret"])' \
+        < scripts/keycloak/ds-2026-realm.json >> .env.defensa
+    fi
     if [[ "${1:-iniciar}" == preparar ]] || ! docker image inspect m3-defensa:local > /dev/null 2>&1; then
       "${COMPOSE[@]}" build m3-app
     fi
@@ -43,7 +29,7 @@ PY
     ;;
   estado)
     "${COMPOSE[@]}" ps
-    curl --fail --silent --show-error --max-time 5 http://localhost:8080/realms/ds-2025-realm/.well-known/openid-configuration > /dev/null
+    curl --fail --silent --show-error --max-time 5 http://localhost:8080/realms/ds-2026-realm/.well-known/openid-configuration > /dev/null
     echo 'M1 OK'
     curl --fail --silent --show-error --max-time 5 --write-out '\nM3 OK\n' http://localhost:3003/health/ready
     curl --fail --silent --show-error --max-time 5 --write-out '\nM4 OK\n' http://localhost:8004/health/ready

@@ -64,7 +64,7 @@ export function cargarConfiguracion() {
     perfil: ESCENARIOS[escenario],
     apiBaseUrl: sinBarraFinal(__ENV.API_BASE_URL || "http://localhost:3003/api/v1"),
     keycloakUrl: sinBarraFinal(__ENV.KEYCLOAK_URL || "http://localhost:8080"),
-    realm: __ENV.KEYCLOAK_REALM || "ds-2025-realm",
+    realm: __ENV.KEYCLOAK_REALM || "ds-2026-realm",
     clientId: __ENV.KEYCLOAK_CLIENT_ID || "m3-web-client",
     clientSecret: __ENV.KEYCLOAK_CLIENT_SECRET || "",
     username: __ENV.K6_USERNAME || "m3-operator",
