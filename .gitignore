@@ -1,10 +1,13 @@
-# Documentación y consignas locales del alumno
+# Documentación local del alumno y archivos de asistentes de IA (no van al repo)
 tpi_hu_arquitectura/
-docs
-docs/docs_astra
-.superpowers
-.archify
+docs/docs_astra/
+.superpowers/
+.archify/
+.claude/
 skills-lock.json
+
+# Métricas crudas de k6 (decenas de MB): se versionan solo los resúmenes
+perf/k6/resultados/*-metricas.csv
 
 # Artefactos de compilación Maven
 target/
