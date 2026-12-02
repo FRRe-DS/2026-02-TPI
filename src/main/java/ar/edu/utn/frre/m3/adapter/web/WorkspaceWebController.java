@@ -134,8 +134,10 @@ public class WorkspaceWebController {
         }
         return "redirect:/ui/availability";
     }
-    @GetMapping("/ui/operator/drivers") public String operators(Model model) {
-        model.addAttribute("drivers",workspace.allDrivers()); return page(model,"operator","Conductores");
+    /** Operator list: drivers to review first, filterable by group (?estado=revisar|aprobados|suspendidos|todos). */
+    @GetMapping("/ui/operator/drivers") public String operators(@RequestParam(name="estado",required=false) String filter,Model model) {
+        model.addAttribute("list",OperatorDriverListViewModel.from(workspace.allDriversWithFiles(),filter,java.time.Instant.now()));
+        return page(model,"operator","Conductores");
     }
     @GetMapping("/ui/operator/drivers/{id}") public String detail(@PathVariable UUID id,Model model) {
         workspace.requireOperator();

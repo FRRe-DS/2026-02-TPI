@@ -77,6 +77,25 @@ class WorkspaceFlowTest {
             .andExpect(content().string(containsString("MI ESPACIO")))
             .andExpect(content().string(containsString("GESTIÓN")));
     }
+    @Test void operatorListPutsDriversToReviewFirstAndFiltersThem() throws Exception {
+        UUID pendingId=UUID.randomUUID();
+        drivers.saveAndFlush(new DriverJpaEntity(pendingId,"workspace-"+pendingId,"Pendiente De Revisión","PENDING",1L,Instant.now(),Instant.now()));
+
+        mvc.perform(get("/ui/operator/drivers").param("estado","revisar").with(user("operator-only").roles("OPERATOR")))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Pendiente De Revisión")))
+            .andExpect(content().string(containsString("Revisar documentos")))
+            .andExpect(content().string(containsString("class=\"nav-count\"")))
+            .andExpect(content().string(containsString("operator-only")))
+            .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Prueba Integrada"))));
+
+        mvc.perform(get("/ui/operator/drivers").param("estado","aprobados").with(user("operator-only").roles("OPERATOR")))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Prueba Integrada")))
+            .andExpect(content().string(containsString("Ver perfil")))
+            .andExpect(content().string(containsString(">Aprobado<")))
+            .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Pendiente De Revisión"))));
+    }
     @Test void adminUsesTheOperatorLandingPage() throws Exception {
         mvc.perform(get("/ui").with(user("admin-only").roles("ADMIN")))
             .andExpect(status().is3xxRedirection())
