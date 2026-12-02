@@ -20,7 +20,8 @@ case "${1:-iniciar}" in
 import json, os
 from pathlib import Path
 realm = json.loads(Path('/input/realm-m3-local.json').read_text())
-realm['roles']['realm'].append({'name': 'conductores-be'})
+if not any(role.get('name') == 'conductores-be' for role in realm['roles']['realm']):
+    realm['roles']['realm'].append({'name': 'conductores-be'})
 realm['clients'].append({
     'clientId': 'm3-m4-demo', 'enabled': True, 'protocol': 'openid-connect',
     'publicClient': False, 'serviceAccountsEnabled': True,
@@ -43,7 +44,7 @@ PY
     ;;
   estado)
     "${COMPOSE[@]}" ps
-    curl --fail --silent --show-error --max-time 5 http://localhost:8080/realms/ds-2025-realm/.well-known/openid-configuration > /dev/null
+    curl --fail --silent --show-error --max-time 5 http://localhost:8080/realms/ds-2026-realm/.well-known/openid-configuration > /dev/null
     echo 'M1 OK'
     curl --fail --silent --show-error --max-time 5 --write-out '\nM3 OK\n' http://localhost:3003/health/ready
     curl --fail --silent --show-error --max-time 5 --write-out '\nM4 OK\n' http://localhost:8004/health/ready

@@ -156,7 +156,7 @@ correr_uno() {
       -e K6_OUT_DIR="perf/k6/resultados" \
       -e API_BASE_URL="$api_url" \
       -e KEYCLOAK_URL="$kc_url" \
-      -e KEYCLOAK_REALM="${KEYCLOAK_REALM:-ds-2025-realm}" \
+      -e KEYCLOAK_REALM="${KEYCLOAK_REALM:-ds-2026-realm}" \
       -e KEYCLOAK_CLIENT_ID="${KEYCLOAK_CLIENT_ID:-m3-web-client}" \
       -e KEYCLOAK_CLIENT_SECRET="${KEYCLOAK_CLIENT_SECRET:-}" \
       -e K6_USERNAME="${K6_USERNAME:-m3-operator}" \

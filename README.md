@@ -133,10 +133,10 @@ claves foráneas hacia datos de otros módulos.
 M3 quedó configurado para el realm compartido:
 
 ```text
-Issuer:       http://localhost:8080/realms/ds-2025-realm
-JWKS:         http://localhost:8080/realms/ds-2025-realm/protocol/openid-connect/certs
-Authorization http://localhost:8080/realms/ds-2025-realm/protocol/openid-connect/auth
-Token:        http://localhost:8080/realms/ds-2025-realm/protocol/openid-connect/token
+Issuer:       http://localhost:8080/realms/ds-2026-realm
+JWKS:         http://localhost:8080/realms/ds-2026-realm/protocol/openid-connect/certs
+Authorization http://localhost:8080/realms/ds-2026-realm/protocol/openid-connect/auth
+Token:        http://localhost:8080/realms/ds-2026-realm/protocol/openid-connect/token
 ```
 
 El adaptador valida firma, issuer, audiencia, expiración y `sub`. Acepta roles
@@ -190,7 +190,7 @@ Instancia pública desplegada en **Azure Container Apps** (gestionada con Terraf
 | **M3 (UI y API REST)** | https://ca-m3drivers-prod-app.mangoflower-c024b588.northcentralus.azurecontainerapps.io |
 | **Health check (readiness)** | https://ca-m3drivers-prod-app.mangoflower-c024b588.northcentralus.azurecontainerapps.io/health/ready |
 | **Keycloak (Consola M1)** | https://ca-m3drivers-prod-keycloak.mangoflower-c024b588.northcentralus.azurecontainerapps.io |
-| **OIDC Issuer (`ds-2025-realm`)** | https://ca-m3drivers-prod-keycloak.mangoflower-c024b588.northcentralus.azurecontainerapps.io/realms/ds-2025-realm |
+| **OIDC Issuer (`ds-2026-realm`)** | https://ca-m3drivers-prod-keycloak.mangoflower-c024b588.northcentralus.azurecontainerapps.io/realms/ds-2026-realm |
 
 Para más detalles sobre el aprovisionamiento y despliegue continuo, ver `infra/terraform/README.md`.
 

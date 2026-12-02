@@ -46,7 +46,7 @@ Para diagnóstico sin Cloud, usar sólo `compose.yaml` y `compose.observability.
 
 ## Keycloak y dependencias
 
-Realm local `ds-2025-realm`, cliente público `m3-web-client`, PKCE, método de cliente sin secreto. El issuer público es estable en `http://localhost:8080`; token, certificados y userinfo usan `keycloak:8080` desde M3. El mapper local agrega la audiencia `account` al token de acceso.
+Realm local `ds-2026-realm`, cliente público `m3-web-client`, PKCE, método de cliente sin secreto. El issuer público es estable en `http://localhost:8080`; token, certificados y userinfo usan `keycloak:8080` desde M3. El mapper local agrega la audiencia `account` al token de acceso.
 
 Se corrigieron el client-id vacío de Compose, direcciones internas incorrectas, inconsistencia del issuer y ausencia de audiencia. La dependencia service_started no comprueba que Keycloak ya esté listo: esperar su arranque antes de autenticar. La robustez del validador frente a tokens sin audiencia sigue como hallazgo de Desarrollo (puede devolver 500); no se cambió su lógica.
 

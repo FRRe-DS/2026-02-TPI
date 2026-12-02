@@ -5,7 +5,7 @@
 set -euo pipefail
 
 M3_BASE_URL="${M3_BASE_URL:-http://localhost:3003}"
-KEYCLOAK_TOKEN_URL="${KEYCLOAK_TOKEN_URL:-http://localhost:8080/realms/ds-2025-realm/protocol/openid-connect/token}"
+KEYCLOAK_TOKEN_URL="${KEYCLOAK_TOKEN_URL:-http://localhost:8080/realms/ds-2026-realm/protocol/openid-connect/token}"
 OIDC_CLIENT_ID="${OIDC_CLIENT_ID:-m3-web-client}"
 
 DRIVER_USER="${DRIVER_USER:-m3-demo}"

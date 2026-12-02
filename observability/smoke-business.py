@@ -21,7 +21,7 @@ args = parser.parse_args()
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE = 'http://localhost:3003'
-KC = 'http://localhost:8080/realms/ds-2025-realm'
+KC = 'http://localhost:8080/realms/ds-2026-realm'
 started = datetime.now(timezone(timedelta(hours=-3)))
 output = ROOT / '.local' / ('evidence-' + started.strftime('%Y%m%d-%H%M%S'))
 output.mkdir(parents=True, exist_ok=False)

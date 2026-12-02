@@ -83,7 +83,7 @@ URLs en el navegador:
 | Swagger de M4 | http://localhost:8004/docs |
 | Ubicación de M3, después del login | http://localhost:3003/ui/location |
 
-Dentro de Docker, M3 llama a `http://m4:8000`, **no a localhost**. `M4_BASE_URL` se configura en el entorno del Compose. La URL pública del issuer es `http://localhost:8080/realms/ds-2025-realm`; el token y JWKS se consultan internamente por `http://keycloak:8080`. La diferencia permite conservar el login del navegador.
+Dentro de Docker, M3 llama a `http://m4:8000`, **no a localhost**. `M4_BASE_URL` se configura en el entorno del Compose. La URL pública del issuer es `http://localhost:8080/realms/ds-2026-realm`; el token y JWKS se consultan internamente por `http://keycloak:8080`. La diferencia permite conservar el login del navegador.
 
 Credenciales **sólo de prueba local**, ya existentes:
 
@@ -132,7 +132,7 @@ Estos comandos se ejecutan desde la raíz, después de `iniciar`:
 
 ```bash
 # M1: debe responder JSON con issuer y endpoints OIDC.
-curl -f http://localhost:8080/realms/ds-2025-realm/.well-known/openid-configuration
+curl -f http://localhost:8080/realms/ds-2026-realm/.well-known/openid-configuration
 # M3 vivo y con su PostgreSQL accesible.
 curl -f http://localhost:3003/health/live
 curl -f http://localhost:3003/health/ready

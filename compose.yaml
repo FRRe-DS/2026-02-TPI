@@ -29,11 +29,11 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/m3_db
       SPRING_DATASOURCE_USERNAME: m3_user
       SPRING_DATASOURCE_PASSWORD: m3_password
-      OIDC_ISSUER: ${OIDC_ISSUER:-http://localhost:8080/realms/ds-2025-realm}
-      OIDC_JWKS_URI: ${OIDC_JWKS_URI:-http://keycloak:8080/realms/ds-2025-realm/protocol/openid-connect/certs}
-      OIDC_AUTH_URI: ${OIDC_AUTH_URI:-http://localhost:8080/realms/ds-2025-realm/protocol/openid-connect/auth}
-      OIDC_TOKEN_URI: ${OIDC_TOKEN_URI:-http://keycloak:8080/realms/ds-2025-realm/protocol/openid-connect/token}
-      OIDC_USERINFO_URI: ${OIDC_USERINFO_URI:-http://keycloak:8080/realms/ds-2025-realm/protocol/openid-connect/userinfo}
+      OIDC_ISSUER: ${OIDC_ISSUER:-http://localhost:8080/realms/ds-2026-realm}
+      OIDC_JWKS_URI: ${OIDC_JWKS_URI:-http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/certs}
+      OIDC_AUTH_URI: ${OIDC_AUTH_URI:-http://localhost:8080/realms/ds-2026-realm/protocol/openid-connect/auth}
+      OIDC_TOKEN_URI: ${OIDC_TOKEN_URI:-http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/token}
+      OIDC_USERINFO_URI: ${OIDC_USERINFO_URI:-http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/userinfo}
       OIDC_TECH_TOKEN_URI: ${OIDC_TECH_TOKEN_URI:-}
       OIDC_TECH_CLIENT_ID: ${OIDC_TECH_CLIENT_ID:-}
       OIDC_TECH_CLIENT_SECRET: ${OIDC_TECH_CLIENT_SECRET:-}
