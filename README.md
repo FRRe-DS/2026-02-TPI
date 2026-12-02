@@ -208,7 +208,10 @@ y el contrato de estado operativo. En Linux o Mac alcanza con `bash scripts/e2e-
 conviene correrlo en un contenedor, porque el script usa `python3` y `/tmp`:
 
 ```bash
-MSYS_NO_PATHCONV=1 docker run --rm --network m3_network -v "$(pwd -W)/scripts:/s:ro"   -e M3_BASE_URL=http://m3-app:3003   -e KEYCLOAK_TOKEN_URL=http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/token   python:3.12-alpine sh -c "apk add -q bash curl && sed 's/$//' /s/e2e-smoke.sh > /tmp/e2e.sh && bash /tmp/e2e.sh"
+MSYS_NO_PATHCONV=1 docker run --rm --network m3_network -v "$(pwd -W)/scripts:/s:ro" \
+  -e M3_BASE_URL=http://m3-app:3003 \
+  -e KEYCLOAK_TOKEN_URL=http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/token \
+  python:3.12-alpine sh -c "apk add -q bash curl && sed 's/\r$//' /s/e2e-smoke.sh > /tmp/e2e.sh && bash /tmp/e2e.sh"
 ```
 
 Termina con `Smoke test black-box completado con éxito.`
