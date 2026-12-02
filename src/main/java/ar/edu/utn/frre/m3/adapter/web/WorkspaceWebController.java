@@ -42,16 +42,18 @@ public class WorkspaceWebController {
     private final UpdateDriverStateService stateUpdates;
     private final DriverRatingService driverRatings;
     private final LocationSimulationService locationSimulation;
+    private final ModulePortal modulePortal;
     @Value("${app.demo-access.enabled:false}") private boolean demoAccessEnabled;
     @Value("${app.demo-access.subject:}") private String demoAccessSubject;
     public WorkspaceWebController(DriverWorkspaceService workspace, RequestAvailabilityUseCase availability,
             RegisterVehicleDocumentUseCase vehicleDocuments, ReviewDocumentUseCase reviews, CreateDriverProfileUseCase createDriver, QualificationService qualification, CustomerRatingService ratings, ar.edu.utn.frre.m3.application.port.AvailabilityDeliveryPort delivery, DevelopmentMode developmentMode,
             DriverOfferService offers, UpdateDriverStateService stateUpdates, DriverRatingService driverRatings,
-            LocationSimulationService locationSimulation) {
+            LocationSimulationService locationSimulation, ModulePortal modulePortal) {
         this.qualification=qualification; this.ratings=ratings; this.delivery=delivery;
         this.workspace=workspace; this.availability=availability; this.vehicleDocuments=vehicleDocuments;
         this.reviews=reviews; this.createDriver=createDriver; this.developmentMode=developmentMode;
         this.offers=offers; this.stateUpdates=stateUpdates; this.driverRatings=driverRatings; this.locationSimulation=locationSimulation;
+        this.modulePortal=modulePortal;
     }
     @GetMapping("/") public String root(Model model) { return access(model,false); }
     @GetMapping("/login/m1") public String m1Unavailable(Model model) { return access(model,true); }
@@ -241,6 +243,7 @@ public class WorkspaceWebController {
         model.addAttribute("development",developmentMode.enabled());
         model.addAttribute("m1Unavailable",m1Unavailable && developmentMode.enabled());
         model.addAttribute("demoAccessAvailable",demoAccessEnabled && !demoAccessSubject.isBlank());
+        model.addAttribute("modules",modulePortal.modules(developmentMode.enabled()?"/login/m1":"/oauth2/authorization/keycloak"));
         return "access";
     }
     private void startDemoSession(jakarta.servlet.http.HttpServletRequest request) {

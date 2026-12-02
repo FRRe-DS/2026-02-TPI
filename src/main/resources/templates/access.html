@@ -39,6 +39,25 @@
         <li>M3 muestra sólo la información asociada a tu cuenta.</li>
       </ol>
       <p class="access-note">M3 no recibe ni almacena tu contraseña.</p>
+      <section class="module-portal" aria-labelledby="modules-title" th:if="${modules != null}">
+        <p class="eyebrow">MÓDULOS DEL ENTORNO</p>
+        <h2 id="modules-title">Accedé a cada módulo.</h2>
+        <ul class="module-list">
+          <li class="module-card" th:each="m : ${modules}">
+            <div class="module-head">
+              <span class="module-code" th:text="${m.code}">M1</span>
+              <div class="module-title"><strong th:text="${m.name}">Módulo</strong><small th:text="${m.description}">Descripción</small></div>
+              <span class="module-status" th:attr="data-status=${m.status}" th:text="${m.statusLabel()}">Estado</span>
+            </div>
+            <div class="module-links" th:if="${!m.links.isEmpty()}">
+              <a th:each="l : ${m.links}" th:href="${l.url}" th:target="${l.external} ? '_blank'" th:rel="${l.external} ? 'noopener'">
+                <span th:text="${l.label}">Abrir</span> <span aria-hidden="true" th:text="${l.external} ? '↗' : '→'">→</span>
+              </a>
+            </div>
+          </li>
+        </ul>
+        <p class="module-note">M6 Viajes no se incluye en la demo: se integra por eventos de RabbitMQ, que no levantamos.</p>
+      </section>
     </aside>
   </main>
 </body>
