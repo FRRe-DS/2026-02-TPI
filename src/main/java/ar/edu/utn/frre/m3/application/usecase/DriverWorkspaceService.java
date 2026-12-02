@@ -35,6 +35,20 @@ public class DriverWorkspaceService implements UpdateMyPersonalInfoUseCase {
         return d;
     }
     public List<Driver> allDrivers() { requireOperator(); return drivers.findAll(); }
+    /** A driver with its vehicles and documents (all revisions), for the operator's list. */
+    public record DriverFiles(Driver driver, List<Vehicle> vehicles, List<Document> documents) {}
+    /** Every driver with its files, checking the operator role once instead of once per driver. */
+    public List<DriverFiles> allDriversWithFiles() {
+        requireOperator();
+        List<DriverFiles> result = new ArrayList<>();
+        for (Driver d : drivers.findAll()) {
+            List<Vehicle> owned = vehicles.findByDriverId(d.getId());
+            var docs = new ArrayList<>(documents.findLicensesByDriverId(d.getId()));
+            for (Vehicle v : owned) docs.addAll(documents.findByVehicleIdOrderByRevisionDesc(v.getId()));
+            result.add(new DriverFiles(d, List.copyOf(owned), List.copyOf(docs)));
+        }
+        return List.copyOf(result);
+    }
     private boolean isOperator() { return principal.hasRole("OPERATOR") || principal.hasRole("OPERADOR") || principal.hasRole("ADMIN") || principal.hasRole("ADMINISTRADOR"); }
     public void requireOperator() {
         if (!isOperator()) throw new DriverAccessDeniedException("Esta acción requiere un operador.");

@@ -52,3 +52,30 @@ table .status-pill{margin:0}
 input::placeholder,textarea::placeholder{color:#75839a;opacity:1}
 /* Live status pill of each module on the entry page */
 .module-status{flex:none;white-space:nowrap;font-size:12.5px;font-weight:700;padding:5px 11px;border-radius:999px;background:#eef1f6;color:#4a5872}.module-status::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:currentColor;vertical-align:1px}.module-status[data-status=UP]{background:#e3f6ea;color:#1b7a3d}.module-status[data-status=DOWN]{background:#fde8e8;color:#b42318}
+
+/* Operator driver list: what needs review comes first and gets the only primary action. */
+.workspace-main{margin-left:0}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.list-header h1{margin:0 0 4px}.list-header .hint{margin:0 0 22px;font-size:15px}
+.filter-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:7px 14px;border:1px solid #cfd8e6;border-radius:8px;background:#fff;color:#3d4d66;font-size:14px;font-weight:500;text-decoration:none}
+.chip b{font-weight:700;color:#172338;font-variant-numeric:tabular-nums}
+.chip:hover{border-color:#8fa6cc;background:#f7f9fd}
+.chip.is-active{border-color:#2458cd;background:#e9effc;color:#17409b}.chip.is-active b{color:#17409b}
+.list-panel{padding:6px 0 0;overflow:hidden}
+.driver-table th{padding:12px 24px}.driver-table td{padding:14px 24px;vertical-align:middle}
+.driver-table tbody tr:last-child td{border-bottom:0}
+.driver-table tbody tr:hover{background:#f7f9fd}
+.driver-table tr.needs-review td:first-child{box-shadow:inset 3px 0 #e0a526}
+.driver-name{display:block;color:#172338;font-weight:600;text-decoration:none}
+.driver-name:hover{color:#2458cd;text-decoration:underline}
+.driver-reason{display:block;margin-top:3px;color:#576580;font-size:13px}
+.row-action{text-align:right;white-space:nowrap;width:1%}
+.row-action .button{padding:9px 16px;font-size:14px}
+.empty-list{padding:28px 24px;margin:0;color:#576580}
+.nav-count{margin-left:auto;min-width:24px;padding:2px 8px;border-radius:12px;background:#e0a526;color:#2b1d00;font-size:12px;font-weight:700;text-align:center}
+.session-user{display:flex;align-items:center;gap:10px}
+.sidebar-bottom .session-user{font-size:13px;color:#e1e8f4;margin:0 0 16px}
+.session-avatar{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#315fd1;color:#fff;font-weight:700;flex:none}
+.session-user strong{display:block;font-weight:600;overflow-wrap:anywhere}.session-user small{display:block;color:#9cacc5;font-size:11px}
+@media(max-width:640px){.driver-table th,.driver-table td{padding:12px 14px}.row-action .button{padding:8px 12px}}

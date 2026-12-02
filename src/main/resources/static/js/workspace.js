@@ -4,8 +4,18 @@ const toggle = document.getElementById('menu-toggle');
 const close = document.getElementById('menu-close');
 const backdrop = document.getElementById('menu-backdrop');
 const mobile = matchMedia('(max-width: 900px)');
+const currentFilter = new URLSearchParams(location.search).get('estado');
 for (const link of sidebar.querySelectorAll('.nav-links a')) {
-  const target = new URL(link.href).pathname;
+  const url = new URL(link.href);
+  const target = url.pathname;
+  if (link.dataset.navMatch === 'query') {
+    // Two operator links share a path: "Por revisar" (?estado=revisar) and the full list (any other filter or a detail).
+    const linkFilter = url.searchParams.get('estado');
+    const active = linkFilter ? current === target && currentFilter === linkFilter
+      : current.startsWith(target) && currentFilter !== 'revisar';
+    if (active) link.setAttribute('aria-current', 'page');
+    continue;
+  }
   if (current === target || current.startsWith(target + '/') ||
       (target === '/ui/documents' && /^\/ui\/drivers\/[^/]+\/documents/.test(current))) {
     link.setAttribute('aria-current', 'page');

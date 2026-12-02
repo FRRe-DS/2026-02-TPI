@@ -23,11 +23,13 @@
 <a th:if="${showCreateProfile}" href="/ui/register"><span class="nav-symbol" aria-hidden="true">+</span> Crear perfil</a>
 </div>
 <p class="nav-section" th:if="${hasOperatorRole}">GESTIÓN</p>
-<div class="nav-links" th:if="${hasOperatorRole}"><a href="/ui/operator/drivers"><span class="nav-symbol" aria-hidden="true">▦</span> Conductores</a></div>
-<div class="sidebar-bottom"><p>M3 · Conductores y vehículos</p><form method="post" th:action="@{/logout}" class="logout-form"><button class="nav-logout">Cerrar sesión <span aria-hidden="true">↗</span></button></form></div>
+<div class="nav-links" th:if="${hasOperatorRole}">
+<a href="/ui/operator/drivers?estado=revisar" data-nav-match="query"><span class="nav-symbol" aria-hidden="true">◔</span> Por revisar<span class="nav-count" th:if="${pendingReviews > 0}" th:text="${pendingReviews}" th:attr="aria-label=${pendingReviews + ' conductores por revisar'}"></span></a>
+<a href="/ui/operator/drivers" data-nav-match="query"><span class="nav-symbol" aria-hidden="true">▦</span> Todos los conductores</a></div>
+<div class="sidebar-bottom"><th:block th:with="shown=${sessionUser != '' ? sessionUser : sessionRole}"><p class="session-user" th:if="${shown != ''}"><span class="session-avatar" aria-hidden="true" th:text="${#strings.toUpperCase(#strings.substring(shown,0,1))}"></span><span><strong th:text="${shown}"></strong><small th:text="${sessionUser != '' and sessionRole != '' ? sessionRole : 'Sesión iniciada con M1'}"></small></span></p></th:block><form method="post" th:action="@{/logout}" class="logout-form"><button class="nav-logout">Cerrar sesión <span aria-hidden="true">↗</span></button></form></div>
 </nav><script defer src="/js/workspace.js"></script>
 </th:block>
-<main class="workspace-main"><header><p class="eyebrow">CONDUCTORES Y VEHÍCULOS</p><h1 th:text="${title}"></h1></header>
+<main class="workspace-main"><header th:unless="${page == 'operator'}"><h1 th:text="${title}"></h1></header>
 <p th:if="${success}" class="notice success" role="status" th:text="${success}"></p>
 <p th:if="${error}" class="notice error" role="alert" th:text="${error}"></p>
 <section th:if="${page == 'register'}" class="panel"><p>Creá el perfil asociado a tu sesión actual.</p>
@@ -119,10 +121,20 @@
 <p th:if="${ratingSummary.cantidad > 0}">Promedio recibido: <strong th:text="${#numbers.formatDecimal(ratingSummary.promedio, 1, 1) + '/5'}"></strong>
 · <span th:text="${ratingSummary.cantidad}"></span> calificaciones</p>
 </div></section>
-<section th:if="${page == 'operator'}" class="panel"><h2>Perfiles registrados</h2>
-<p th:if="${#lists.isEmpty(drivers)}">No hay conductores registrados.</p><div class="table-wrap"><table><thead><tr><th>Conductor</th><th>Estado</th><th>Acción</th></tr></thead>
-<tbody><tr th:each="d : ${drivers}"><td th:text="${d.displayName}"></td><td th:text="${d.qualificationStatus}"></td>
-<td><a th:href="@{/ui/operator/drivers/{id}(id=${d.id})}">Ver y revisar documentos</a></td></tr></tbody></table></div></section>
+<section th:if="${page == 'operator'}" class="operator-list">
+<header class="list-header"><div><h1>Conductores</h1>
+<p class="hint" th:text="${list.toReview == 0 ? 'No hay perfiles esperando revisión.' : (list.toReview == 1 ? '1 perfil espera tu revisión.' : list.toReview + ' perfiles esperan tu revisión.')}"></p></div></header>
+<nav class="filter-chips" aria-label="Filtrar conductores por estado">
+<a th:each="f : ${list.filters}" th:href="@{/ui/operator/drivers(estado=${f.key})}" class="chip" th:classappend="${f.active} ? 'is-active'" th:attr="aria-current=${f.active ? 'true' : null}"><span th:text="${f.label}"></span> <b th:text="${f.count}"></b></a>
+</nav>
+<div class="panel list-panel">
+<p th:if="${#lists.isEmpty(list.rows)}" class="empty-list" th:text="${list.emptyMessage()}"></p>
+<div class="table-wrap" th:unless="${#lists.isEmpty(list.rows)}"><table class="driver-table"><thead><tr><th scope="col">Conductor</th><th scope="col">Estado</th><th scope="col"><span class="sr-only">Acción</span></th></tr></thead>
+<tbody><tr th:each="d : ${list.rows}" th:classappend="${d.needsReview} ? 'needs-review'">
+<td><a class="driver-name" th:href="@{/ui/operator/drivers/{id}(id=${d.id})}" th:text="${d.name}"></a><small class="driver-reason" th:if="${d.reason != ''}" th:text="${d.reason}"></small></td>
+<td><span class="status-pill" th:attr="data-status=${d.status}" th:text="${d.statusLabel}"></span></td>
+<td class="row-action"><a th:href="@{/ui/operator/drivers/{id}(id=${d.id})}" class="button" th:classappend="${d.needsReview} ? '' : 'secondary'" th:text="${d.needsReview ? 'Revisar documentos' : 'Ver perfil'}"></a></td>
+</tr></tbody></table></div></div></section>
 <section th:if="${page == 'operator-detail'}">
 <div class="panel review-summary">
 <div class="heading-row"><div><a class="back-link" href="/ui/operator/drivers">← Volver a conductores</a><h2 th:text="${driver.displayName}">Conductor</h2><p class="hint">Revisión administrativa de perfil y documentación.</p></div>
