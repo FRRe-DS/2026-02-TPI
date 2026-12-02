@@ -8,6 +8,7 @@ skills-lock.json
 
 # Métricas crudas de k6 (decenas de MB): se versionan solo los resúmenes
 perf/k6/resultados/*-metricas.csv
+perf/k6/resultados/*-resumen.md
 
 # Artefactos de compilación Maven
 target/
