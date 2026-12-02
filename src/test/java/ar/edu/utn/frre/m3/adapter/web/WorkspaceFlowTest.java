@@ -40,7 +40,10 @@ class WorkspaceFlowTest {
         mvc.perform(get("/"))
             .andExpect(status().isOk()).andExpect(view().name("access"))
             .andExpect(content().string(containsString("Ingresar con M1")))
-            .andExpect(content().string(containsString("/login/m1")));
+            .andExpect(content().string(containsString("/login/m1")))
+            .andExpect(model().attributeExists("modules"))
+            .andExpect(content().string(containsString("MÓDULOS DEL ENTORNO")))
+            .andExpect(content().string(containsString("Ubicación y disponibilidad")));
         mvc.perform(get("/login/m1"))
             .andExpect(status().isOk()).andExpect(content().string(containsString("M1 no está iniciado")));
     }
