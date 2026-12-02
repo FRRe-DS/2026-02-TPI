@@ -2,6 +2,8 @@
 # Un comando para la defensa, sin instalar Java ni Python.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Git Bash en Windows reescribe las rutas de los volúmenes (-v "$PWD/...") y Docker no las encuentra.
+export MSYS_NO_PATHCONV=1
 M4_IMAGE=ghcr.io/frre-ds/m4-g03@sha256:46f0f337691429d5d6d7db900fd201b1323af12b1576bd0d11b3236652d15d81
 COMPOSE=(docker compose --env-file .env.defensa -f compose.yaml -f compose.defensa.yaml)
 
@@ -13,6 +15,7 @@ case "${1:-iniciar}" in
       mv .env.defensa.tmp .env.defensa
     fi
     mkdir -p .local/defensa/keycloak
+    realm_before=$({ cksum < .local/defensa/keycloak/realm-m3-local.json; } 2>/dev/null || true)
     # Copia el realm existente y agrega la identidad técnica para M3 → M4.
     docker run --rm -i --user "$(id -u):$(id -g)" --env-file .env.defensa \
       -v "$PWD/scripts/keycloak:/input:ro" -v "$PWD/.local/defensa/keycloak:/output" \
@@ -33,11 +36,39 @@ realm['users'].append({
     'serviceAccountClientId': 'm3-m4-demo', 'realmRoles': ['conductores-be']})
 Path('/output/realm-m3-local.json').write_text(json.dumps(realm, indent=2))
 PY
+    realm_after=$(cksum < .local/defensa/keycloak/realm-m3-local.json)
     # Secreto del cliente oficial de M4 (grupo-03): M4 lo usa para consultar a M3 y token-m4 para el front de M4.
     if ! grep -q '^M4_CLIENT_SECRET=' .env.defensa; then
       docker run --rm -i --entrypoint python "$M4_IMAGE" -c \
         'import json,sys; c=[c for c in json.load(sys.stdin)["clients"] if c["clientId"]=="grupo-03"][0]; print("M4_CLIENT_SECRET="+c["secret"])' \
         < scripts/keycloak/realm-m3-local.json >> .env.defensa
+    fi
+    # Si .env.defensa se regeneró (se borró o se volvió a clonar el repo), M3_TECH_SECRET cambió, pero dos cosas
+    # guardan el valor viejo: el volumen de Postgres de M4 (la contraseña se fija solo al crearlo) y Keycloak
+    # (importa el realm solo al crear el contenedor). Se comprueba cada una y se recrea solo la que quedó vieja.
+    tech_secret=$(grep '^M3_TECH_SECRET=' .env.defensa | cut -d= -f2-)
+    "${COMPOSE[@]}" up -d --wait m4-postgres > /dev/null
+    if ! "${COMPOSE[@]}" exec -T -e PGPASSWORD="$tech_secret" m4-postgres \
+        psql -h m4-postgres -U m4_local -d m4_db -c 'select 1' > /dev/null 2>&1; then
+      echo 'La base de M4 tenía la contraseña de un .env.defensa anterior: se recrea (datos de demo de M4).'
+      "${COMPOSE[@]}" rm -sf m4-front m4 m4-postgres > /dev/null
+      project=$("${COMPOSE[@]}" config | sed -n 's/^name: //p' | head -1)
+      docker volume rm "${project}_m4_defensa_data" > /dev/null
+    fi
+    if docker inspect m1-keycloak-local > /dev/null 2>&1; then
+      "${COMPOSE[@]}" up -d keycloak > /dev/null
+      for _ in $(seq 60); do
+        code=$(curl --silent --write-out '\n%{http_code}' \
+          http://localhost:8080/realms/ds-2026-realm/protocol/openid-connect/token \
+          -d grant_type=client_credentials -d client_id=m3-m4-demo --data-urlencode "client_secret=$tech_secret" \
+          | tail -1 || true)
+        [[ "$code" == 200 || "$code" == 401 || "$code" == 400 ]] && break
+        sleep 2
+      done
+      if [[ "$code" != 200 || "$realm_before" != "$realm_after" ]]; then
+        echo 'Keycloak tenía un realm anterior (otro .env.defensa o cambios en el repo): se recrea con el actual.'
+        docker rm -f m1-keycloak-local > /dev/null
+      fi
     fi
     chmod 755 .local/defensa/keycloak
     chmod 644 .local/defensa/keycloak/realm-m3-local.json
