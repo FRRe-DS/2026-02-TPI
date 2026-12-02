@@ -8,7 +8,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 
 /**
- * Error de una operación del contrato M3 2.0.0: {@code application/problem+json} (RFC 9457, exigido por AGENTS.md)
+ * Error de una operación del contrato M3 2.0.0: {@code application/problem+json} (RFC 9457, exigido por README.md)
  * con los miembros {@code codigo} y {@code mensaje} del esquema {@code Error} del contrato.
  */
 public final class ContractProblem {

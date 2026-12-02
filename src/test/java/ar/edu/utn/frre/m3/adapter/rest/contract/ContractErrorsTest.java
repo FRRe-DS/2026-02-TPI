@@ -14,7 +14,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
- * Formato de error del contrato M3 2.0.0 ({@code Error {codigo, mensaje}}) dentro de problem+json (AGENTS.md),
+ * Formato de error del contrato M3 2.0.0 ({@code Error {codigo, mensaje}}) dentro de problem+json (README.md),
  * y rutas inexistentes: antes respondían 500 (hallazgo H-01), lo que M4, M5 y M6 leerían como "M3 caído".
  */
 @SpringBootTest

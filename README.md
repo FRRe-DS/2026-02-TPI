@@ -12,7 +12,7 @@ bash scripts/defensa.sh estado
 ```
 
 Guía de demo, credenciales locales y recorrido de código para los diez integrantes:
-[DEFENSA_TPI.md](DEFENSA_TPI.md). La primera preparación descarga y compila;
+[docs/defensa.md](docs/defensa.md). La primera preparación descarga y compila;
 los arranques siguientes reutilizan imágenes locales. Después de cambiar código,
 usar `bash scripts/defensa.sh preparar` para reconstruir M3.
 
@@ -213,12 +213,34 @@ Instancia pública desplegada en **Azure Container Apps** (gestionada con Terraf
 
 Para más detalles sobre el aprovisionamiento y despliegue continuo, ver `infra/terraform/README.md`.
 
-## 7. Mapa interactivo de arquitectura
+## 7. Estructura del repositorio
 
-[Abrir el mapa de M3 y sus integraciones](.archify/architecture-m3-20261130-180000/m3.html)
-en un navegador local. Los nodos enlazan ocho diagramas de Archify: contexto,
-capas internas, funciones, persistencia, disponibilidad, ofertas, seguridad y
-despliegue. Cada vista incluye referencias al código del commit documentado.
+```text
+├── src/                    código de M3 (arquitectura hexagonal, ver abajo)
+├── contracts/              OpenAPI de M3, catálogo de eventos y contratos de M4, M5 y M6
+├── docs/
+│   ├── defensa.md          guía de la defensa: demo, credenciales y recorrido de código
+│   ├── arquitectura/       documento de arquitectura, diagramas y ADR
+│   ├── historias/          documentación de cada historia de usuario
+│   └── investigacion/      trabajo de investigación (idempotencia y concurrencia)
+├── scripts/                defensa.sh, dev.sh, seed y realm local de Keycloak
+├── observability/          OpenTelemetry, Grafana, Tempo y Loki (ver su README)
+├── perf/k6/                pruebas de carga y RESULTADOS.md
+├── infra/terraform/        despliegue en Azure Container Apps
+├── .github/workflows/      CI (build y tests), CodeQL, imagen en GHCR y deploy a Azure
+├── compose.yaml            M1 + M3 + PostgreSQL
+└── compose.defensa.yaml    agrega M4 y su front para la defensa
+```
 
-La [guía de lectura e integración](docs/arquitectura/README.md) explica los
-contratos con M1, M4, M5 y M6, las rutas antiguas y cómo regenerar los diagramas.
+## 8. Convenciones de arquitectura
+
+1. **Arquitectura hexagonal (puertos y adaptadores)**, verificada por `HexagonalArchitectureTest` en cada build:
+   - `domain`: Java puro, sin Spring, JPA ni HTTP.
+   - `application`: casos de uso (`usecase`) y puertos (`port/in`, `port/out`).
+   - `adapter`: implementaciones de los puertos (web Thymeleaf, REST, persistencia JPA, seguridad, integración, mensajería).
+   - `config`: cableado de dependencias con `@Configuration`.
+2. **Propiedad de datos (RNF-05):** M3 es el único dueño de su base PostgreSQL. M1 aporta la identidad
+   (`identity_subject`); no hay claves foráneas hacia otros módulos.
+3. **Versionado y concurrencia (RNF-08):** cada cambio relevante del conductor incrementa `version`, y las
+   respuestas REST la devuelven en el header `ETag`.
+4. **Errores REST:** siempre `application/problem+json` según RFC 9457 (`ProblemDetail`).

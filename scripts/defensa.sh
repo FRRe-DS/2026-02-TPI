@@ -79,7 +79,7 @@ PY
     "${COMPOSE[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U m3_user -d m3_db < scripts/seed-local.sql
     echo 'Listo. M3: http://localhost:3003 · DRIVER: m3-driver · OPERATOR: m3-operator'
     echo 'M1 (Keycloak): http://localhost:8080/admin · M4 (front): http://localhost:8040 · token para M4: bash scripts/defensa.sh token-m4'
-    echo 'Guía y contraseñas de prueba: DEFENSA_TPI.md'
+    echo 'Guía y contraseñas de prueba: docs/defensa.md'
     ;;
   estado)
     "${COMPOSE[@]}" ps

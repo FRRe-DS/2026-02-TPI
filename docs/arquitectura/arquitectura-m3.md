@@ -20,8 +20,8 @@ Java y Spring Boot · PostgreSQL · Web desde E1 · Docker + Docker Compose
 | -------------------------- | ------------------------------------------------------------------------------------------------------- |
 | **Versión editorial**      | 0.2.4 · 3 de octubre de 2026. Resumen de la versión 0.2.3.                                              |
 | **Estado**                 | Propuesta de arquitectura; no es una aplicación implementada.                                           |
-| **Contrato M3**            | [M3_openapi_java.yaml](M3_openapi_java.yaml) · 0.2.0, sin cambios.                                      |
-| **Guía para otros grupos** | [M3_Interfaces_Integracion.md](M3_Interfaces_Integracion.md) · interfaces, ejemplos y propuestas M4/M6. |
+| **Contrato M3**            | [openapi-propuesta-inicial.yaml](openapi-propuesta-inicial.yaml) · 0.2.0, sin cambios.                                      |
+| **Guía para otros grupos** | M3_Interfaces_Integracion.md (en [contracts/dependencies](../../contracts/dependencies)) · interfaces, ejemplos y propuestas M4/M6. |
 
 > **Sí usamos Docker desde E1.** Web y API comparten el contenedor M3; PostgreSQL tiene otro contenedor y volumen persistente. Conservar las carpetas del paquete para ver los gráficos y abrir los enlaces.
 
@@ -30,7 +30,7 @@ Java y Spring Boot · PostgreSQL · Web desde E1 · Docker + Docker Compose
 | Bloque de lectura                    | Secciones                                                                                                                                                                               |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Consigna original**                | [Consigna original de cátedra — M3](#consigna-original-de-cátedra--m3)                                                                                                                  |
-| **Por dónde empezamos**              | [0. Interfaces primero](#0-punto-de-partida-interfaces-primero) · [Guía para otros grupos](M3_Interfaces_Integracion.md)                                                                |
+| **Por dónde empezamos**              | [0. Interfaces primero](#0-punto-de-partida-interfaces-primero) · Guía para otros grupos (en [contracts/dependencies](../../contracts/dependencies))                                                                |
 | **Qué vamos a construir**            | [1. Alcance](#1-visión-general-y-alcance) · [2. Tecnologías](#2-tecnologías-del-proyecto) · [3. Arquitectura](#3-arquitectura-y-estructura-del-proyecto)                                |
 | **Cómo nos organizamos**             | [4. Equipos y responsabilidades](#4-equipos-y-responsabilidades) · [5. Interfaz web](#5-interfaz-web-de-m3)                                                                             |
 | **Cómo funciona M3**                 | [6. Datos y reglas](#6-datos-y-reglas-de-negocio) · [7. Persistencia y consistencia](#7-persistencia-concurrencia-e-idempotencia) · [8. Seguridad](#8-identidad-acceso-y-seguridad)     |
@@ -148,7 +148,7 @@ B5/B1 preparan Docker y PostgreSQL en paralelo. Un desacuerdo no bloquea funcion
 | **M3 → M6**    | Contexto confiable para valorar al cliente.                                           | A1/B4.                |
 | **Eventos E2** | Campos, consumidores, versiones y duplicados.                                         | A1/A3/A4/B3/B5.       |
 
-**Definir ahora no adelanta toda la implementación:** valoraciones reales y mensajería siguen en E2. A5 conserva exclusivamente el frontend. El detalle está en la [guía de integración](M3_Interfaces_Integracion.md); las propuestas M4/M6 no son sus APIs completas ni acuerdos aprobados.
+**Definir ahora no adelanta toda la implementación:** valoraciones reales y mensajería siguen en E2. A5 conserva exclusivamente el frontend. El detalle está en la guía de integración (en [contracts/dependencies](../../contracts/dependencies)); las propuestas M4/M6 no son sus APIs completas ni acuerdos aprobados.
 
 ### 0.3 Qué debe quedar acordado antes de integrar
 
@@ -228,17 +228,17 @@ Sin Kubernetes, Eureka, Spring Cloud Gateway/Config, CQRS, event sourcing, módu
 
 #### A. M3 dentro del sistema
 
-![Vista de contexto de M3: navegador, identidad M1, interfaces M4/M5/M6 y dependencias Docker.](docs/diagrams/m3-contexto.png)
+*Vista de contexto de M3: navegador, identidad M1, interfaces M4/M5/M6 y dependencias Docker.*
 
 El navegador usa la web; otros módulos, la API. M1 aporta identidad y M3 conserva su base. Las flechas representan solicitudes; las respuestas vuelven por el mismo canal.
 
 #### B. Dentro del contenedor de M3
 
-![Vista interna: web y API reutilizan Aplicación y Dominio; Persistencia es el único acceso a datos.](docs/diagrams/m3-interno.png)
+*Vista interna: web y API reutilizan Aplicación y Dominio; Persistencia es el único acceso a datos.*
 
 **Web y API comparten Aplicación y Dominio.** Sólo Persistencia usa PostgreSQL/Redis, también para los workers. M4 decide disponibilidad efectiva; M5 asigna; M6 controla viajes. Los servicios compartidos se conectan por URLs configurables.
 
-Fuentes conservadas: [Mermaid](docs/diagrams/m3-general.mmd), [contexto SVG](docs/diagrams/m3-contexto.svg) e [interior SVG](docs/diagrams/m3-interno.svg).
+Diagramas versionados: [arquitectura full stack](diagrama-full-stack.png), [flujo del viaje](flujo-viaje.jpg) y [secuencia del viaje](secuencia-viaje.jpg).
 
 ### 3.2 Componentes y límites
 
@@ -269,7 +269,7 @@ Caso de uso → DriverRepository → JpaDriverRepository
 ```text
 m3-drivers-vehicles/
 ├── pom.xml, mvnw, mvnw.cmd, .mvn/wrapper/
-├── README.md, AGENTS.md, .env.example, .gitignore, .dockerignore
+├── README.md, .env.example, .gitignore, .dockerignore
 ├── Dockerfile                        # M3: API + web desde E1
 ├── compose.yaml                      # M3 y dependencias
 ├── contracts/
@@ -602,7 +602,7 @@ Compartir IDs, nombre visible cuando corresponda, vehículo/servicio, elegibilid
 
 **Todas se definen al inicio.** Rutas completas INT-02/03/04: apartado 9.3 más prefijo `/api/v1`. M6 puede consultar elegibilidad con autorización, sin asumir despacho; otros consumidores requieren acuerdo.
 
-Material: [guía](M3_Interfaces_Integracion.md), [propuesta M4](contracts/dependencies/m4-availability.openapi.yaml), [propuesta M6](contracts/dependencies/m6-rating-context.openapi.yaml), [eventos](contracts/events.catalog.yaml). M4/M6 deben aprobar sus borradores; M1 aporta endpoints reales. No añadir llamada M2 si M6 ya aporta el cliente: resumen M2 por evento, si se acuerda. Suspensión/asignación sigue pendiente según 7.4.
+Material: guía (en [contracts/dependencies](../../contracts/dependencies)), [propuesta M4](../../contracts/dependencies/m4-availability.openapi.yaml), [propuesta M6](../../contracts/dependencies/m6-rating-context.openapi.yaml), [eventos](../../contracts/events.catalog.yaml). M4/M6 deben aprobar sus borradores; M1 aporta endpoints reales. No añadir llamada M2 si M6 ya aporta el cliente: resumen M2 por evento, si se acuerda. Suspensión/asignación sigue pendiente según 7.4.
 
 ### 9.6 Validación y evolución del contrato
 
@@ -628,7 +628,7 @@ Este comando usa HTTP, **no también RabbitMQ**. Cambiar canal requiere acuerdo/
 
 ### 10.2 Eventos propuestos para E2
 
-Catálogo desde E1-00; implementación E2. [events.catalog.yaml](contracts/events.catalog.yaml) es borrador, no API HTTP ni AsyncAPI.
+Catálogo desde E1-00; implementación E2. [events.catalog.yaml](../../contracts/events.catalog.yaml) es borrador, no API HTTP ni AsyncAPI.
 
 | Evento                          | Consumidor/propuesta                                                    |
 | ------------------------------- | ----------------------------------------------------------------------- |

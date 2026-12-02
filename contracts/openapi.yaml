@@ -1,7 +1,7 @@
 # M3 — Conductores y Vehículos. Propuesta académica 0.2.1.
 # Adaptación de arquitectura a Java/Spring Boot y web Thymeleaf en E1.
 # El contrato de consulta de despacho M5 -> M3 se incorpora en esta única especificación.
-# Leer junto con M3_Arquitectura_TPI_Java_Web.md.
+# Leer junto con docs/arquitectura/arquitectura-m3.md.
 # La web /ui/** usa sesión OIDC + CSRF; sus páginas no son parte de este contrato JSON.
 # La API sigue usando Bearer JWT, no cookies. Acuerdos M1/M4/M5/M6 pendientes.
 openapi: 3.0.3

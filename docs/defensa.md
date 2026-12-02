@@ -493,7 +493,7 @@ Contratos consultados: [M4 G03 OpenAPI](https://github.com/FRRe-DS/2026-03-TPI/b
 ## Lista exacta de archivos de esta entrega
 
 - `.gitignore`
-- `DEFENSA_TPI.md`
+- `docs/defensa.md`
 - `Dockerfile`
 - `README.md`
 - `compose.defensa.yaml`
