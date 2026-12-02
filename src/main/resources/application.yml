@@ -73,6 +73,7 @@ app:
     roles: ${DEMO_ACCESS_ROLES:ROLE_DRIVER}
   security:
     mock-subject: ${APP_SECURITY_MOCK_SUBJECT:}
+    # Uno o varios issuers separados por coma; el "iss" del token debe coincidir con alguno.
     issuer: ${OIDC_ISSUER:}
     jwks-uri: ${OIDC_JWKS_URI:}
     # Empty by default: ds-2026-realm service tokens carry no "aud". Set OIDC_AUDIENCE to enforce one.

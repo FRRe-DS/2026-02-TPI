@@ -30,6 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc @ActiveProfiles({"test","production"}) @Transactional
 class SharedRealmServiceTokenTest {
     static final RSAKey KEY; static final HttpServer JWKS; static final String ISSUER="http://localhost:8080/realms/ds-2026-realm";
+    /** Same realm reached from inside Docker without KC_HOSTNAME: Keycloak signs with this "iss" instead. */
+    static final String DOCKER_ISSUER="http://keycloak:8080/realms/ds-2026-realm/";
     static {
         try {
             KEY=new RSAKeyGenerator(2048).keyID("realm-2026-key").generate();
@@ -41,7 +43,7 @@ class SharedRealmServiceTokenTest {
         } catch(Exception ex) { throw new ExceptionInInitializerError(ex); }
     }
     @DynamicPropertySource static void properties(DynamicPropertyRegistry r) {
-        r.add("OIDC_ISSUER",()->ISSUER);r.add("OIDC_JWKS_URI",()->"http://127.0.0.1:"+JWKS.getAddress().getPort()+"/jwks");r.add("OIDC_AUDIENCE",()->"");
+        r.add("OIDC_ISSUER",()->ISSUER+", http://keycloak:8080/realms/ds-2026-realm");r.add("OIDC_JWKS_URI",()->"http://127.0.0.1:"+JWKS.getAddress().getPort()+"/jwks");r.add("OIDC_AUDIENCE",()->"");
     }
     @AfterAll static void stop() { JWKS.stop(0); }
     @Autowired MockMvc mvc;
@@ -78,5 +80,24 @@ class SharedRealmServiceTokenTest {
     @Test void moduleWithoutServiceReadRoleIsForbidden() throws Exception {
         mvc.perform(get("/api/v1/conductores/"+driver+"/estado").header("Authorization","Bearer "+serviceToken(ISSUER,"clientes-be",KEY)))
             .andExpect(status().isForbidden());
+    }
+    @Test void anyConfiguredIssuerIsAcceptedSoDockerAndHostTokensBothWork() throws Exception {
+        mvc.perform(get("/api/v1/conductores/"+driver+"/estado").header("Authorization","Bearer "+serviceToken(DOCKER_ISSUER,"solicitud-be",KEY)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.id_conductor").value(driver.toString()));
+    }
+    @Test void unauthorizedExplainsTheIssuerMismatch() throws Exception {
+        mvc.perform(get("/api/v1/conductores/"+driver+"/estado")
+                .header("Authorization","Bearer "+serviceToken("http://localhost:8080/realms/ds-2025-realm","solicitud-be",KEY)))
+            .andExpect(status().isUnauthorized())
+            .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+            .andExpect(jsonPath("$.codigo").value("NO_AUTENTICADO"))
+            .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("http://localhost:8080/realms/ds-2025-realm")))
+            .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("OIDC_ISSUER")))
+            .andExpect(header().string("WWW-Authenticate",org.hamcrest.Matchers.containsString("ds-2025-realm")));
+    }
+    @Test void unauthorizedExplainsMissingBearerHeader() throws Exception {
+        mvc.perform(get("/api/v1/conductores/"+driver+"/estado"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("Authorization: Bearer")));
     }
 }

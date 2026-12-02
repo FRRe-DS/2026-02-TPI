@@ -150,10 +150,28 @@ http://localhost:3003/login/oauth2/code/keycloak
 
 M1 debe registrar un cliente web de M3 con ese redirect URI y asignar `DRIVER`
 para el espacio conductor y `OPERATOR` o `ADMIN` para las rutas de operador.
-Las integraciones técnicas necesitan los scopes `m3:eligibility:read` o
-`m3:drivers:read`; los scopes de productos, stock, reservas y envíos no
-autorizan esos endpoints. Si M1 emite audiencia `account`, dejar
-`OIDC_AUDIENCE=account`, valor incluido en `.env.example`.
+
+### Tokens de servicio de otros módulos (M4, M5, M6)
+
+Los módulos llaman a M3 con el token `client_credentials` de su cliente
+`grupo-XX` del realm `ds-2026-realm`. **No hace falta pedir ningún scope ni
+audiencia**: M3 autoriza por el rol de realm que ya trae el token (claim
+`roles` o `realm_access.roles`). Los scopes `m3:drivers:read` y
+`m3:eligibility:read` no existen en el realm; pedirlos hace fallar a Keycloak.
+
+| Endpoint | Roles aceptados |
+| --- | --- |
+| `GET /api/v1/conductores/{id}`, `/estado`, `/ubicacion`, `/vehiculos/{id}` | `solicitud-be` (M5), `ubicacion-be` (M4), `viajes-be` (M6), `SERVICIO` |
+| `POST /api/v1/solicitudes/ofertas/lotes` | `solicitud-be`, `SERVICIO` |
+
+M3 valida firma (JWKS), `iss`, `exp` y `sub`. El `iss` del token debe coincidir
+**exactamente** con alguno de los valores de `OIDC_ISSUER` (lista separada por
+coma). Si Keycloak no fija `KC_HOSTNAME`, el `iss` depende de la URL con que se
+pidió el token (`http://localhost:8080/...` desde el host,
+`http://keycloak:8080/...` dentro de Docker); el `compose.yaml` acepta ambos por
+defecto. Cuando M3 responde 401, el motivo exacto viaja en el campo `detail`
+del `application/problem+json`, en el header `WWW-Authenticate` y en el log del
+contenedor (por ejemplo, issuer distinto o JWKS inaccesible).
 
 Con M1 en marcha, `/oauth2/authorization/keycloak` verifica el flujo completo.
 Los perfiles `local`, `demo` y `test` usan identidad de desarrollo;

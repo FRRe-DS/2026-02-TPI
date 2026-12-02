@@ -27,6 +27,8 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
+    private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(SecurityConfig.class);
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON=new com.fasterxml.jackson.databind.ObjectMapper();
     @Value("${app.security.issuer:${OIDC_ISSUER:}}") private String issuer;
     @Value("${app.security.jwks-uri:${OIDC_JWKS_URI:}}") private String jwks;
     @Value("${app.security.audience:${OIDC_AUDIENCE:}}") private String audience;
@@ -38,15 +40,34 @@ public class SecurityConfig {
             throw new IllegalStateException("Configurar OIDC_ISSUER y OIDC_JWKS_URI para autenticar tokens de M1.");
         }
         NimbusJwtDecoder decoder=NimbusJwtDecoder.withJwkSetUri(jwks).build();
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer),jwt->{
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(new JwtTimestampValidator(),issuerValidator(issuer),jwt->{
             // The shared ds-2026-realm issues service tokens (grupo-XX) without an "aud" claim, so an empty
             // OIDC_AUDIENCE disables the audience check. Signature, issuer, expiry and subject are still validated,
             // and each endpoint still requires a role. Without "aud", getAudience() is null: 401 instead of 500.
-            boolean audienceOk=audience.isBlank() || (jwt.getAudience()!=null && jwt.getAudience().contains(audience));
-            boolean valid=audienceOk && jwt.getSubject()!=null && !jwt.getSubject().isBlank()
-                    && jwt.getExpiresAt()!=null && !"ID".equalsIgnoreCase(jwt.getClaimAsString("typ"));
-            return valid?OAuth2TokenValidatorResult.success():OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token","Audiencia o tipo de token inválido",null));
+            if(!audience.isBlank() && (jwt.getAudience()==null || !jwt.getAudience().contains(audience)))
+                return invalid("El token no incluye la audiencia '"+audience+"' (OIDC_AUDIENCE). Recibido aud="+jwt.getAudience()+".");
+            if(jwt.getSubject()==null || jwt.getSubject().isBlank()) return invalid("El token no tiene claim 'sub'.");
+            if(jwt.getExpiresAt()==null) return invalid("El token no tiene claim 'exp'.");
+            if("ID".equalsIgnoreCase(jwt.getClaimAsString("typ"))) return invalid("Se envió un ID token; usar el access token.");
+            return OAuth2TokenValidatorResult.success();
         }));return decoder;
+    }
+    /**
+     * OIDC_ISSUER admite varios valores separados por coma. El mismo realm emite un "iss" distinto según la URL con
+     * la que se pidió el token (http://localhost:8080 desde el host, http://keycloak:8080 dentro de Docker) cuando
+     * Keycloak no fija KC_HOSTNAME. La firma se sigue verificando contra el único JWKS configurado.
+     */
+    static OAuth2TokenValidator<Jwt> issuerValidator(String issuers) {
+        Set<String> accepted=DriverAuthorizationFilter.csv(issuers).stream().map(SecurityConfig::trimSlash).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        return jwt->{
+            String iss=jwt.getClaimAsString("iss");
+            return iss!=null && accepted.contains(trimSlash(iss))?OAuth2TokenValidatorResult.success()
+                : invalid("El issuer del token ('"+iss+"') no coincide con OIDC_ISSUER "+accepted+" configurado en M3.");
+        };
+    }
+    private static String trimSlash(String value) { return value.trim().replaceAll("/+$",""); }
+    private static OAuth2TokenValidatorResult invalid(String description) {
+        return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token",description,null));
     }
     private Collection<GrantedAuthority> authorities(Map<String,Object> claims,String clientId) {
         Set<GrantedAuthority> result=new HashSet<>();
@@ -80,8 +101,8 @@ public class SecurityConfig {
                     .hasAnyAuthority(grantedAuthorities("SCOPE_m5:offers:write,"+m5OfferRoles))
                     .requestMatchers(HttpMethod.POST,"/api/v1/integration/m6/trips/completed")
                     .hasAuthority("SCOPE_m6:trip:completed:write").anyRequest().authenticated();})
-            .oauth2ResourceServer(o->o.jwt(j->j.decoder(decoder).jwtAuthenticationConverter(converter)))
-            .exceptionHandling(e->e.authenticationEntryPoint((r,s,x)->writeProblem(s,401)).accessDeniedHandler((r,s,x)->writeProblem(s,403)))
+            .oauth2ResourceServer(o->o.authenticationEntryPoint(this::unauthorized).jwt(j->j.decoder(decoder).jwtAuthenticationConverter(converter)))
+            .exceptionHandling(e->e.authenticationEntryPoint(this::unauthorized).accessDeniedHandler((r,s,x)->writeProblem(s,403,null)))
             .addFilterAfter(new DriverAuthorizationFilter(access,principal,mode,serviceReadRoles,m5OfferRoles),AuthorizationFilter.class);
         return http.build();
     }
@@ -119,13 +140,45 @@ public class SecurityConfig {
                 .map(a->a.startsWith("SCOPE_")?a:"ROLE_"+a.replaceFirst("^ROLE_","").toUpperCase(Locale.ROOT))
                 .toArray(String[]::new);
     }
-    private void writeProblem(jakarta.servlet.http.HttpServletResponse response,int status) throws java.io.IOException {
+    /**
+     * 401 con el motivo concreto (issuer distinto, firma, vencido, JWKS inaccesible, falta el header) en el
+     * header WWW-Authenticate (RFC 6750), en "detail" del problem+json y en el log, para que otro módulo que
+     * integra pueda corregir su token o la configuración del contenedor sin adivinar.
+     */
+    private void unauthorized(jakarta.servlet.http.HttpServletRequest request,jakarta.servlet.http.HttpServletResponse response,
+            org.springframework.security.core.AuthenticationException ex) throws java.io.IOException {
+        String header=request.getHeader("Authorization");
+        String reason;
+        if(header==null || !header.regionMatches(true,0,"Bearer ",0,7)) reason="Falta el header Authorization: Bearer <access_token>.";
+        else reason=describe(ex);
+        LOG.warn("401 en {} {}: {}",request.getMethod(),request.getRequestURI(),reason);
+        response.setHeader("WWW-Authenticate","Bearer error=\"invalid_token\", error_description=\""+reason.replace("\"","'")+"\"");
+        writeProblem(response,401,reason);
+    }
+    static String describe(org.springframework.security.core.AuthenticationException ex) {
+        Throwable cause=ex;String message=ex.getMessage();
+        while(cause!=null) {
+            if(cause instanceof JwtValidationException invalid && !invalid.getErrors().isEmpty())
+                return invalid.getErrors().stream().map(OAuth2Error::getDescription).distinct().collect(java.util.stream.Collectors.joining(" "));
+            if(cause instanceof JwtException && cause.getMessage()!=null) message=cause.getMessage();
+            cause=cause.getCause();
+        }
+        if(message==null) return "Token ausente o inválido.";
+        if(message.contains("Couldn't retrieve remote JWK set") || message.contains("JWK"))
+            return "M3 no pudo validar la firma contra OIDC_JWKS_URI (JWKS inaccesible o sin la clave 'kid' del token): "+message;
+        if(message.contains("Signed JWT rejected")) return "La firma del token no corresponde a las claves de OIDC_JWKS_URI: "+message;
+        return message;
+    }
+    private void writeProblem(jakarta.servlet.http.HttpServletResponse response,int status,String detail) throws java.io.IOException {
         response.setStatus(status);response.setContentType("application/problem+json");
         // codigo y mensaje: esquema Error del contrato M3 2.0.0 (NO_AUTENTICADO / ACCESO_PROHIBIDO).
         String codigo=status==401?"NO_AUTENTICADO":"ACCESO_PROHIBIDO";
         String mensaje=status==401?"Token ausente o inválido.":"No tenés permiso para esta operación.";
         response.setCharacterEncoding("UTF-8");
-        response.getWriter().write("{\"type\":\"about:blank\",\"status\":"+status+",\"title\":\""+(status==401?"Unauthorized":"Forbidden")
-            +"\",\"codigo\":\""+codigo+"\",\"mensaje\":\""+mensaje+"\"}");
+        var body=new LinkedHashMap<String,Object>();
+        body.put("type","about:blank");body.put("status",status);body.put("title",status==401?"Unauthorized":"Forbidden");
+        if(detail!=null) body.put("detail",detail);
+        body.put("codigo",codigo);body.put("mensaje",mensaje);
+        response.getWriter().write(JSON.writeValueAsString(body));
     }
 }
