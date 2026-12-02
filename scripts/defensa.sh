@@ -22,11 +22,12 @@ from pathlib import Path
 realm = json.loads(Path('/input/realm-m3-local.json').read_text())
 if not any(role.get('name') == 'conductores-be' for role in realm['roles']['realm']):
     realm['roles']['realm'].append({'name': 'conductores-be'})
+mappers = next((c['protocolMappers'] for c in realm['clients'] if c.get('protocolMappers')), [])
 realm['clients'].append({
     'clientId': 'm3-m4-demo', 'enabled': True, 'protocol': 'openid-connect',
     'publicClient': False, 'serviceAccountsEnabled': True,
     'standardFlowEnabled': False, 'secret': os.environ['M3_TECH_SECRET'],
-    'protocolMappers': realm['clients'][0]['protocolMappers']})
+    'protocolMappers': mappers})
 realm['users'].append({
     'username': 'service-account-m3-m4-demo', 'enabled': True,
     'serviceAccountClientId': 'm3-m4-demo', 'realmRoles': ['conductores-be']})
