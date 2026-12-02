@@ -76,30 +76,45 @@ public class DriverOfferService {
     }
 
     /**
-     * {@code POST /solicitudes/ofertas/lotes} (acuerdo con M5): guarda una solicitud por cada oferta del lote.
-     * Un {@code oferta_id} repetido con otros datos rechaza el lote entero; un conductor inexistente o que ya no está
-     * DISPONIBLE se omite (M5 sólo ofrece a conductores que reservó en M4). Devuelve las ofertas nuevas o ya existentes.
+     * {@code POST /solicitudes/ofertas/lotes} (contrato M3 3.0.1): guarda una solicitud por cada oferta del lote.
+     * <ul>
+     *   <li>Todos los conductores deben existir ({@code 404 NO_ENCONTRADO} si alguno falta, sin guardar nada).</li>
+     *   <li>No exige que el conductor esté {@code DISPONIBLE} ni habilitado (M5 ya lo reservó con M4).</li>
+     *   <li>Máximo 50 ofertas y sin {@code oferta_id} ni {@code conductor_id} repetidos ({@code 422 DATOS_INVALIDOS}).</li>
+     *   <li>La idempotencia por {@code oferta_id} se evalúa antes que {@code vence_en}: un reenvío idéntico
+     *       devuelve las existentes aunque haya vencido; si difiere, {@code 409 SOLICITUD_DUPLICADA}.</li>
+     * </ul>
      */
     public List<Solicitud> receiveBatch(LoteOfertas lote) {
         if (lote.ofertas() == null || lote.ofertas().isEmpty()) throw new IllegalArgumentException("El lote no trae ofertas.");
+        if (!"AUTO".equals(lote.tipoVehiculo()) && !"MOTO".equals(lote.tipoVehiculo()))
+            throw new IllegalArgumentException("tipo_vehiculo debe ser AUTO o MOTO.");
+        if (lote.ofertas().size() > 50)
+            throw new DomainValidationException("El lote no puede superar las 50 ofertas.");
+        java.util.Set<UUID> seenOffers = new java.util.HashSet<>(), seenDrivers = new java.util.HashSet<>();
+        for (LoteOfertas.Oferta o : lote.ofertas()) {
+            if (!seenOffers.add(o.ofertaId()) || !seenDrivers.add(o.conductorId()))
+                throw new DomainValidationException("El lote contiene oferta_id o conductor_id duplicados.");
+        }
         Instant now = clock.instant();
-        if (!lote.venceEn().isAfter(now)) throw new DomainValidationException("El lote ya venció.");
         PuntoViaje origen = new PuntoViaje(lote.origenLatitud(), lote.origenLongitud(), null);
         PuntoViaje destino = new PuntoViaje(lote.destinoLatitud(), lote.destinoLongitud(), null);
         return transactions.executeInTransaction(() -> {
+            for (LoteOfertas.Oferta oferta : lote.ofertas()) {
+                if (drivers.findById(oferta.conductorId()).isEmpty())
+                    throw new DriverNotFoundException(oferta.conductorId());
+            }
             List<Solicitud> accepted = new ArrayList<>(), toInsert = new ArrayList<>();
             for (LoteOfertas.Oferta oferta : lote.ofertas()) {
                 Solicitud candidate = new Solicitud(UUID.randomUUID(), oferta.conductorId(), oferta.ofertaId(), null, lote.solicitudId(),
-                        TIPO_SERVICIO_POR_DEFECTO, origen, destino, EstadoSolicitud.PENDIENTE, lote.venceEn(), null, null, now, 0);
+                        TIPO_SERVICIO_POR_DEFECTO, origen, destino, EstadoSolicitud.PENDIENTE, lote.venceEn(), null, null, now, 0,
+                        lote.tipoVehiculo());
                 Solicitud existing = duplicateOf(candidate);
                 if (existing != null) { accepted.add(existing); continue; }
-                if (drivers.findById(oferta.conductorId()).isEmpty()
-                        || status.status(oferta.conductorId()).state() != DriverOperationalState.AVAILABLE) {
-                    log.info("[OFERTAS] oferta={} omitida: conductor={} no está DISPONIBLE", oferta.ofertaId(), oferta.conductorId());
-                    continue;
-                }
                 toInsert.add(candidate);
             }
+            if (!toInsert.isEmpty() && !lote.venceEn().isAfter(now))
+                throw new DomainValidationException("El lote ya venció.");
             toInsert.forEach(repo::insert);
             accepted.addAll(toInsert);
             return accepted;
@@ -112,6 +127,24 @@ public class DriverOfferService {
         Instant now = clock.instant();
         return repo.findByDriver(driverId).stream()
                 .map(s -> expireIfDue(s, now))
+                .filter(s -> filtro == null || s.estado() == filtro)
+                .sorted(Comparator.comparing(Solicitud::createdAt).thenComparing(Solicitud::venceEn))
+                .toList();
+    }
+
+    /** Listado del contrato 3.0.1: sólo distingue {@code PENDIENTE} (vigente) y {@code VENCIDA} (vencida). */
+    public List<Solicitud> listContract(UUID driverId, EstadoSolicitud filtro) {
+        if (filtro != null && filtro != EstadoSolicitud.PENDIENTE && filtro != EstadoSolicitud.VENCIDA)
+            throw new IllegalArgumentException("estado debe ser PENDIENTE o VENCIDA.");
+        requireDriver(driverId);
+        Instant now = clock.instant();
+        return repo.findByDriver(driverId).stream()
+                .map(s -> expireIfDue(s, now))
+                .map(s -> s.expiredAt(now)
+                        ? new Solicitud(s.id(), s.driverId(), s.idSolicitudM5(), s.idViaje(), s.solicitudIdM5(), s.tipoServicio(),
+                                s.origen(), s.destino(), EstadoSolicitud.VENCIDA, s.venceEn(), s.respuesta(), s.horaRta(), s.createdAt(), s.version(), s.tipoVehiculo())
+                        : new Solicitud(s.id(), s.driverId(), s.idSolicitudM5(), s.idViaje(), s.solicitudIdM5(), s.tipoServicio(),
+                                s.origen(), s.destino(), EstadoSolicitud.PENDIENTE, s.venceEn(), s.respuesta(), s.horaRta(), s.createdAt(), s.version(), s.tipoVehiculo()))
                 .filter(s -> filtro == null || s.estado() == filtro)
                 .sorted(Comparator.comparing(Solicitud::createdAt).thenComparing(Solicitud::venceEn))
                 .toList();

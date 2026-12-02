@@ -91,9 +91,21 @@ class PatchEstadoContractTest {
         assertTrue(lastAvailableSentToM4());
     }
 
-    @Test @DisplayName("OCUPADO no se puede pedir: 400 SOLICITUD_INVALIDA")
-    void occupiedCannotBeRequested() throws Exception {
-        patchAs("{\"estado\":\"OCUPADO\"}").andExpect(status().isBadRequest()).andExpect(jsonPath("$.codigo").value("SOLICITUD_INVALIDA"));
+    @Test @DisplayName("OCUPADO: 409 desde DESCONECTADO; 200 desde DISPONIBLE e idempotente si ya está OCUPADO")
+    void occupiedFollows301ContractRules() throws Exception {
+        patchAs("{\"estado\":\"OCUPADO\"}").andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("TRANSICION_INVALIDA"));
+
+        patchAs("{\"estado\":\"DISPONIBLE\",\"id_vehiculo_activo\":\"" + car + "\"}").andExpect(status().isOk());
+        int afterAvailable = outboxMessages();
+
+        patchAs("{\"estado\":\"OCUPADO\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("OCUPADO"));
+        assertEquals(afterAvailable + 1, outboxMessages());
+        assertFalse(lastAvailableSentToM4());
+
+        patchAs("{\"estado\":\"OCUPADO\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("OCUPADO"));
+        assertEquals(afterAvailable + 1, outboxMessages());
     }
 
     @Test @DisplayName("Cuerpo vacío: 400")

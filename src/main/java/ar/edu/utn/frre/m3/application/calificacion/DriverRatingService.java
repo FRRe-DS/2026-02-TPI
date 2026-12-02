@@ -13,12 +13,11 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Contrato M3 2.0.0 · {@code POST /conductores/{id_conductor}/calificaciones}. La invoca M6 (rol servicio) cuando el
- * pasajero califica un viaje terminado; M6 garantiza que está COMPLETED porque M3 no consulta a M6. M3 valida sólo lo que tiene:
+ * Contrato M3 3.0.1 · {@code POST /conductores/{id_conductor}/calificaciones}. La invoca M2 (rol servicio) cuando el
+ * pasajero califica un viaje. M3 no consulta a M2 ni a M6 y valida sólo lo que tiene:
  * <ul>
  *   <li>{@code puntaje} entre 1 y 5 (si no, 422 DATOS_INVALIDOS);</li>
- *   <li>una oferta ACEPTADO de ese conductor para ese viaje (si no, 404). Como las ofertas por lote llegan antes de que exista el
- *       viaje en M6, también se reconoce el {@code solicitud_id} de M5 (que M6 guarda como {@code requestId});</li>
+ *   <li>que el conductor exista (si no, 404 NO_ENCONTRADO);</li>
  *   <li>que no esté calificado con otro puntaje (409 CALIFICACION_DUPLICADA). Un reenvío idéntico devuelve la existente.</li>
  * </ul>
  */
@@ -39,8 +38,6 @@ public class DriverRatingService {
     public CalificacionConductor rate(UUID driverId, UUID idViaje, int puntaje) {
         if (puntaje < 1 || puntaje > 5) throw new DomainValidationException("puntaje debe estar entre 1 y 5.");
         if (drivers.findById(driverId).isEmpty()) throw new DriverNotFoundException(driverId);
-        if (!offers.existsAccepted(driverId, idViaje))
-            throw new NoSuchElementException("No existe una oferta aceptada de este conductor para ese viaje.");
         var existing = ratings.findByDriverAndViaje(driverId, idViaje);
         if (existing.isPresent()) return replay(existing.get(), puntaje);
         CalificacionConductor nueva = new CalificacionConductor(UUID.randomUUID(), idViaje, driverId, puntaje, clock.instant());

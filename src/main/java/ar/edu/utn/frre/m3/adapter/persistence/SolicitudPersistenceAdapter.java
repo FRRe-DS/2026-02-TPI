@@ -17,7 +17,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class SolicitudPersistenceAdapter implements SolicitudRepository {
 
-    private static final String COLUMNS = "id,driver_id,id_solicitud_m5,id_viaje,solicitud_id_m5,tipo_servicio,origen_lat,origen_lon,origen_dir,"
+    private static final String COLUMNS = "id,driver_id,id_solicitud_m5,id_viaje,solicitud_id_m5,tipo_servicio,tipo_vehiculo,origen_lat,origen_lon,origen_dir,"
             + "destino_lat,destino_lon,destino_dir,estado,vence_en,respuesta,hora_rta,created_at,version";
     private final JdbcTemplate jdbc;
 
@@ -27,12 +27,14 @@ public class SolicitudPersistenceAdapter implements SolicitudRepository {
 
     private static Solicitud read(ResultSet r, int n) throws SQLException {
         Timestamp horaRta = r.getTimestamp("hora_rta");
+        String tipoVehiculo = r.getString("tipo_vehiculo");
         return new Solicitud(r.getObject("id", UUID.class), r.getObject("driver_id", UUID.class), r.getObject("id_solicitud_m5", UUID.class),
                 r.getObject("id_viaje", UUID.class), r.getObject("solicitud_id_m5", UUID.class), r.getString("tipo_servicio"),
                 new PuntoViaje(r.getDouble("origen_lat"), r.getDouble("origen_lon"), r.getString("origen_dir")),
                 new PuntoViaje(r.getDouble("destino_lat"), r.getDouble("destino_lon"), r.getString("destino_dir")),
                 EstadoSolicitud.valueOf(r.getString("estado")), r.getTimestamp("vence_en").toInstant(), r.getString("respuesta"),
-                horaRta == null ? null : horaRta.toInstant(), r.getTimestamp("created_at").toInstant(), r.getLong("version"));
+                horaRta == null ? null : horaRta.toInstant(), r.getTimestamp("created_at").toInstant(), r.getLong("version"),
+                tipoVehiculo == null || tipoVehiculo.isBlank() ? "AUTO" : tipoVehiculo);
     }
 
     private Optional<Solicitud> one(String where, Object... args) {
@@ -50,8 +52,9 @@ public class SolicitudPersistenceAdapter implements SolicitudRepository {
 
     @Override
     public void insert(Solicitud s) {
-        jdbc.update("insert into driver_offers(" + COLUMNS + ") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        jdbc.update("insert into driver_offers(" + COLUMNS + ") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 s.id(), s.driverId(), s.idSolicitudM5(), s.idViaje(), s.solicitudIdM5(), s.tipoServicio(),
+                s.tipoVehiculo() == null ? "AUTO" : s.tipoVehiculo(),
                 s.origen().latitud(), s.origen().longitud(), s.origen().direccion(),
                 s.destino().latitud(), s.destino().longitud(), s.destino().direccion(),
                 s.estado().name(), Timestamp.from(s.venceEn()), s.respuesta(), s.horaRta() == null ? null : Timestamp.from(s.horaRta()),

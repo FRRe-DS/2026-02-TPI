@@ -27,7 +27,8 @@ public class DocumentMapper {
                 entity.getReviewedAt(),
                 entity.getReviewedBy(),
                 entity.getCreatedAt(),
-                entity.getServiceTypes()
+                entity.getServiceTypes(),
+                entity.getCategoria()
         );
     }
 
@@ -53,6 +54,7 @@ public class DocumentMapper {
                 domain.getCreatedAt()
         );
         entity.setServiceTypes(domain.getServiceTypes());
+        entity.setCategoria(domain.getCategory());
         return entity;
     }
 }

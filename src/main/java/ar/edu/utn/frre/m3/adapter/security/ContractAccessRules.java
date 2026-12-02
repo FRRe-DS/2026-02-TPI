@@ -10,31 +10,27 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Quién puede usar cada operación del contrato M3 2.0.0. Roles del contrato: {@code conductor} (sólo sus datos,
- * identificado por el claim {@code id_conductor} o por el sujeto del token), {@code operador} y {@code servicio}
- * (cuentas técnicas de M4, M5 y M6; también se aceptan los roles del realm compartido).
- *
- * <p>{@link #authorize} devuelve {@code false} si la ruta no es del contrato (la decide el filtro como antes) y
- * {@code true} si es del contrato y quedó autorizada; si no corresponde, lanza {@link DriverAccessDeniedException}.
- * Un conductor inexistente lo informa {@code DriverAccessService} con {@code DriverNotFoundException}.
+ * Control de acceso del contrato común M3 3.0.1. Roles del contrato: {@code conductor}, {@code operador} y
+ * {@code servicio} (más compatibilidad con roles del realm compartido como {@code DRIVER}, {@code OPERATOR},
+ * {@code solicitud-be} y {@code clientes-be}).
  */
 public class ContractAccessRules {
 
     private static final String UUID_RE = "([0-9a-fA-F-]{36})";
-    /** Lecturas de un conductor: estado, ubicación y vehículo (M4, M5 y el propio conductor). */
-    /** Estado que informa el propio conductor (o un operador): {@code PATCH /conductores/{id}/estado}. */
-    private static final Pattern DRIVER_STATE = Pattern.compile("^/api/v1/conductores/" + UUID_RE + "/estado$");
-    /** Ofertas de M5: individual del contrato y lote acordado con M5 (sólo la identidad de servicio de M5). */
-    private static final Pattern OFFER_DELIVERY = Pattern.compile("^/api/v1/conductores/" + UUID_RE + "/solicitudes$");
-    private static final Pattern OFFER_BATCH = Pattern.compile("^/api/v1/solicitudes/ofertas/lotes$");
-    /** Respuesta del conductor a una oferta: el dueño lo verifica el caso de uso. */
-    private static final Pattern OFFER_ANSWER = Pattern.compile("^/api/v1/solicitudes/" + UUID_RE + "$");
-    /** Calificación al conductor: la registra M6 con su identidad de servicio. */
-    private static final Pattern DRIVER_RATING = Pattern.compile("^/api/v1/conductores/" + UUID_RE + "/calificaciones$");
-    /** Directorio: GET /conductores (operador o servicio) y GET /conductores/{id} (también el propio conductor). */
-    private static final Pattern DRIVER_LIST = Pattern.compile("^/api/v1/conductores/?$");
+    private static final Pattern DRIVER_COLLECTION = Pattern.compile("^/api/v1/conductores/?$");
     private static final Pattern DRIVER_ONE = Pattern.compile("^/api/v1/conductores/" + UUID_RE + "$");
-    private static final Pattern DRIVER_READ = Pattern.compile("^/api/v1/conductores/" + UUID_RE + "/(?:estado|ubicacion|vehiculos/[0-9a-fA-F-]{36})$");
+    private static final Pattern DRIVER_SERVICE_OR_OWNER_READ = Pattern.compile(
+            "^/api/v1/conductores/" + UUID_RE + "/(?:estado|ubicacion|vehiculos|vehiculos/" + UUID_RE + "(?:/tipos-servicio)?)$");
+    private static final Pattern DRIVER_HUMAN_SCOPED = Pattern.compile(
+            "^/api/v1/conductores/" + UUID_RE + "/(?:documentacion|vehiculos/" + UUID_RE + "/documentacion|calificaciones-cliente)$");
+    private static final Pattern DRIVER_QUALIFICATION = Pattern.compile("^/api/v1/conductores/" + UUID_RE + "/habilitacion$");
+    private static final Pattern VEHICLE_COLLECTION = Pattern.compile("^/api/v1/conductores/" + UUID_RE + "/vehiculos$");
+    private static final Pattern VEHICLE_QUALIFICATION = Pattern.compile(
+            "^/api/v1/conductores/" + UUID_RE + "/vehiculos/" + UUID_RE + "/habilitacion$");
+    private static final Pattern DRIVER_STATE = Pattern.compile("^/api/v1/conductores/" + UUID_RE + "/estado$");
+    private static final Pattern OFFER_LIST = Pattern.compile("^/api/v1/conductores/" + UUID_RE + "/solicitudes$");
+    private static final Pattern OFFER_BATCH = Pattern.compile("^/api/v1/solicitudes/ofertas/lotes$");
+    private static final Pattern DRIVER_RATING = Pattern.compile("^/api/v1/conductores/" + UUID_RE + "/calificaciones$");
 
     private final CurrentPrincipalPort principal;
     private final DriverAccessService access;
@@ -50,10 +46,6 @@ public class ContractAccessRules {
         this(principal, access, serviceRoles, developmentMode, Set.of("SERVICIO", "solicitud-be"));
     }
 
-    /**
-     * @param developmentMode en modo desarrollo (perfiles local/demo/test) no se exige rol, igual que el resto del filtro
-     * @param offerRoles      roles con los que M5 entrega ofertas ({@code SERVICIO}, {@code solicitud-be})
-     */
     public ContractAccessRules(CurrentPrincipalPort principal, DriverAccessService access, Set<String> serviceRoles,
             boolean developmentMode, Set<String> offerRoles) {
         this.offerRoles = Set.copyOf(offerRoles);
@@ -66,51 +58,83 @@ public class ContractAccessRules {
     public boolean authorize(HttpServletRequest request) {
         String path = request.getRequestURI();
         String method = request.getMethod();
-        if ("GET".equals(method) && DRIVER_LIST.matcher(path).matches()) {
-            if (isService() || developmentMode) return true;
-            if (!access.operator()) throw new DriverAccessDeniedException("Sólo un operador o un servicio puede listar conductores.");
+
+        if ("GET".equals(method) && DRIVER_COLLECTION.matcher(path).matches()) {
+            if (!developmentMode && !isService() && !access.operator()) {
+                throw new DriverAccessDeniedException("Sólo un operador o un servicio puede listar conductores.");
+            }
+            return true;
+        }
+        if ("POST".equals(method) && DRIVER_COLLECTION.matcher(path).matches()) {
+            requireHuman();
             return true;
         }
         Matcher one = DRIVER_ONE.matcher(path);
         if ("GET".equals(method) && one.matches()) {
-            if (isService()) return true;
-            requireHuman();
-            access.driver(UUID.fromString(one.group(1)));
-            return true;
+            return authorizeServiceOrOwner(UUID.fromString(one.group(1)));
         }
-        Matcher read = DRIVER_READ.matcher(path);
-        if (read.matches() && "GET".equals(method)) {
-            if (isService()) return true;
-            requireHuman();
-            access.driver(UUID.fromString(read.group(1)));
-            return true;
+        Matcher read = DRIVER_SERVICE_OR_OWNER_READ.matcher(path);
+        if ("GET".equals(method) && read.matches()) {
+            return authorizeServiceOrOwner(UUID.fromString(read.group(1)));
         }
-        if ("POST".equals(method) && (OFFER_BATCH.matcher(path).matches() || OFFER_DELIVERY.matcher(path).matches())) {
-            if (!developmentMode && offerRoles.stream().noneMatch(principal::hasRole))
+        Matcher qualDriver = DRIVER_QUALIFICATION.matcher(path);
+        if (qualDriver.matches()) {
+            UUID driverId = UUID.fromString(qualDriver.group(1));
+            if ("GET".equals(method)) return authorizeOwnerOrOperator(driverId);
+            if ("POST".equals(method)) return authorizeOperatorOnly(driverId);
+        }
+        Matcher qualVehicle = VEHICLE_QUALIFICATION.matcher(path);
+        if ("POST".equals(method) && qualVehicle.matches()) {
+            return authorizeOperatorOnly(UUID.fromString(qualVehicle.group(1)));
+        }
+        Matcher vehicles = VEHICLE_COLLECTION.matcher(path);
+        if ("POST".equals(method) && vehicles.matches()) {
+            return authorizeOwnerOrOperator(UUID.fromString(vehicles.group(1)));
+        }
+        Matcher humanScoped = DRIVER_HUMAN_SCOPED.matcher(path);
+        if ("POST".equals(method) && humanScoped.matches()) {
+            return authorizeOwnerOrOperator(UUID.fromString(humanScoped.group(1)));
+        }
+        if ("POST".equals(method) && OFFER_BATCH.matcher(path).matches()) {
+            if (!developmentMode && offerRoles.stream().noneMatch(principal::hasRole)) {
                 throw new DriverAccessDeniedException("Sólo M5 entrega ofertas.");
+            }
             return true;
         }
-        Matcher offers = OFFER_DELIVERY.matcher(path);
+        Matcher offers = OFFER_LIST.matcher(path);
         if ("GET".equals(method) && offers.matches()) {
-            requireHuman();
-            access.driver(UUID.fromString(offers.group(1)));
-            return true;
-        }
-        if ("POST".equals(method) && OFFER_ANSWER.matcher(path).matches()) {
-            requireHuman();
-            return true;
+            return authorizeOwnerOrOperator(UUID.fromString(offers.group(1)));
         }
         if ("POST".equals(method) && DRIVER_RATING.matcher(path).matches()) {
-            if (!developmentMode && !isService()) throw new DriverAccessDeniedException("Las calificaciones las registra M6.");
+            if (!developmentMode && !isService() && !principal.hasRole("clientes-be")) {
+                throw new DriverAccessDeniedException("Las calificaciones las registra el servicio autorizado.");
+            }
             return true;
         }
         Matcher state = DRIVER_STATE.matcher(path);
-        if (state.matches() && "PATCH".equals(method)) {
-            requireHuman();
-            access.driver(UUID.fromString(state.group(1)));
-            return true;
+        if ("PATCH".equals(method) && state.matches()) {
+            return authorizeOwnerOrOperator(UUID.fromString(state.group(1)));
         }
         return false;
+    }
+
+    private boolean authorizeServiceOrOwner(UUID driverId) {
+        if (isService()) return true;
+        return authorizeOwnerOrOperator(driverId);
+    }
+
+    private boolean authorizeOwnerOrOperator(UUID driverId) {
+        requireHuman();
+        access.driver(driverId);
+        return true;
+    }
+
+    private boolean authorizeOperatorOnly(UUID driverId) {
+        if (!developmentMode && !access.operator()) {
+            throw new DriverAccessDeniedException("Se requiere rol operador.");
+        }
+        access.driver(driverId);
+        return true;
     }
 
     boolean isService() {
@@ -118,7 +142,8 @@ public class ContractAccessRules {
     }
 
     void requireHuman() {
-        if (!developmentMode && !(principal.hasRole("DRIVER") || principal.hasRole("CONDUCTOR") || access.operator()))
+        if (!developmentMode && !(principal.hasRole("DRIVER") || principal.hasRole("CONDUCTOR") || access.operator())) {
             throw new DriverAccessDeniedException("La operación requiere un rol humano autorizado.");
+        }
     }
 }

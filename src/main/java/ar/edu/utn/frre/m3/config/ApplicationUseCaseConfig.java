@@ -151,4 +151,18 @@ public class ApplicationUseCaseConfig {
                 unitOfWork,
                 updateDriverStateService);
     }
+
+    @Bean
+    public ar.edu.utn.frre.m3.application.usecase.ContractOnboardingService contractOnboardingService(
+            DriverRepository drivers,
+            VehicleRepository vehicles,
+            DocumentRepository documents,
+            ar.edu.utn.frre.m3.application.port.QualificationRepository history,
+            ar.edu.utn.frre.m3.application.usecase.DriverAccessService access,
+            UnitOfWork transactions,
+            Clock clock,
+            ar.edu.utn.frre.m3.adapter.security.DevelopmentMode developmentMode) {
+        return new ar.edu.utn.frre.m3.application.usecase.ContractOnboardingService(
+                drivers, vehicles, documents, history, access, transactions, clock, developmentMode.enabled());
+    }
 }

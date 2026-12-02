@@ -18,6 +18,8 @@ public interface SpringDataDriverRepository extends JpaRepository<DriverJpaEntit
 
     boolean existsByIdentitySubject(String identitySubject);
 
+    boolean existsByDni(String dni);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT d FROM DriverJpaEntity d WHERE d.id = :id")
     Optional<DriverJpaEntity> findByIdWithPessimisticLock(@Param("id") UUID id);

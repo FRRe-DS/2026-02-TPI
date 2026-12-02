@@ -23,4 +23,6 @@ public interface SpringDataVehicleRepository extends JpaRepository<VehicleJpaEnt
     List<VehicleJpaEntity> findByDriverId(UUID driverId);
 
     boolean existsByDriverId(UUID driverId);
+
+    boolean existsByPlateIgnoreCase(String plate);
 }

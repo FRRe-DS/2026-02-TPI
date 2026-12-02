@@ -64,6 +64,12 @@ public class DriverPersistenceAdapter implements DriverRepository, DriverReposit
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean existsByDni(String dni) {
+        return dni != null && springDataRepository.existsByDni(dni);
+    }
+
+    @Override
     @Transactional
     public Driver save(Driver driver) {
         DriverJpaEntity entity = driverMapper.toJpaEntity(driver);

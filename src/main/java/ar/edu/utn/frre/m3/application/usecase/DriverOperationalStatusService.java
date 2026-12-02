@@ -101,7 +101,7 @@ public class DriverOperationalStatusService {
         requireDriver(driverId);
         Vehicle vehicle = vehicles.findByIdAndDriverId(vehicleId, driverId)
                 .orElseThrow(() -> new VehicleNotFoundException(vehicleId));
-        List<Document> current = List.of(DocumentType.INSURANCE, DocumentType.VEHICLE_REGISTRATION).stream()
+        List<Document> current = List.of(DocumentType.INSURANCE, DocumentType.VEHICLE_REGISTRATION, DocumentType.VTV).stream()
                 .map(type -> documents.findCurrentByVehicleIdAndType(vehicleId, type))
                 .flatMap(Optional::stream)
                 .toList();

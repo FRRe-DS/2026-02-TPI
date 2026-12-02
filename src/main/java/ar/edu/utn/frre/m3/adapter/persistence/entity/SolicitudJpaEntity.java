@@ -20,6 +20,7 @@ public class SolicitudJpaEntity {
     @Column(name = "id_viaje") private UUID idViaje;
     @Column(name = "solicitud_id_m5") private UUID solicitudIdM5;
     @Column(name = "tipo_servicio", nullable = false, length = 20) private String tipoServicio;
+    @Column(name = "tipo_vehiculo", length = 20) private String tipoVehiculo;
     @Column(name = "origen_lat", nullable = false) private double origenLat;
     @Column(name = "origen_lon", nullable = false) private double origenLon;
     @Column(name = "origen_dir", length = 300) private String origenDir;

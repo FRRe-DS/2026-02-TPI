@@ -28,4 +28,8 @@ public interface VehicleRepository {
     Optional<Vehicle> findByIdAndDriverId(UUID vehicleId, UUID driverId);
 
     boolean existsByIdAndDriverId(UUID vehicleId, UUID driverId);
+
+    default boolean existsByPlateIgnoreCase(String plate) {
+        return false;
+    }
 }

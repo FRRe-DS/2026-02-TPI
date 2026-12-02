@@ -168,13 +168,11 @@ class ProductionSecurityTest {
                 .contentType("application/json").content("{\"estado\":\"CONECTADO\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("CONECTADO"));
     }
-    /** Ofertas: sólo M5 (servicio) las entrega; un conductor no. Responder es del conductor; un servicio no. */
+    /** Ofertas: sólo M5 (servicio) las entrega por lote; un conductor no. Sólo el propio conductor lista sus ofertas. */
     @Test void onlyServiceCanDeliverOffers() throws Exception {
         String conductor=token("owner","DRIVER");
-        mvc.perform(post("/api/v1/conductores/"+driver+"/solicitudes").header("Authorization","Bearer "+conductor).contentType("application/json").content("{}"))
-            .andExpect(status().isForbidden()).andExpect(jsonPath("$.codigo").value("ACCESO_PROHIBIDO"));
         mvc.perform(post("/api/v1/solicitudes/ofertas/lotes").header("Authorization","Bearer "+conductor).contentType("application/json").content("{}"))
-            .andExpect(status().isForbidden());
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.codigo").value("ACCESO_PROHIBIDO"));
         String m4=token("service-account-grupo-03","m3-service","","ubicacion-be",Instant.now().plusSeconds(300),KEY);
         mvc.perform(post("/api/v1/solicitudes/ofertas/lotes").header("Authorization","Bearer "+m4).contentType("application/json").content("{}"))
             .andExpect(status().isForbidden());
@@ -182,16 +180,13 @@ class ProductionSecurityTest {
         mvc.perform(post("/api/v1/solicitudes/ofertas/lotes").header("Authorization","Bearer "+m5).contentType("application/json").content("{}"))
             .andExpect(status().isBadRequest());
     }
-    @Test void serviceCannotAnswerOrListOffers() throws Exception {
+    @Test void serviceCannotListOffersAndOwnerCan() throws Exception {
         String m5=token("service-account-grupo-04","m3-service","","solicitud-be",Instant.now().plusSeconds(300),KEY);
-        mvc.perform(post("/api/v1/solicitudes/"+UUID.randomUUID()).header("Authorization","Bearer "+m5).contentType("application/json")
-                .content("{\"respuesta\":\"ACEPTADO\",\"hora_rta\":\"2026-11-29T15:00:00Z\"}"))
-            .andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/conductores/"+driver+"/solicitudes").header("Authorization","Bearer "+m5)).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/conductores/"+driver+"/solicitudes").header("Authorization","Bearer "+token("owner","DRIVER"))).andExpect(status().isOk());
         mvc.perform(get("/api/v1/conductores/"+driver+"/solicitudes").header("Authorization","Bearer "+token("stranger","DRIVER"))).andExpect(status().isForbidden());
     }
-    /** Calificaciones: las registra M6 (servicio); un conductor no puede calificarse a sí mismo. */
+    /** Calificaciones: al conductor las registra M6/M2 (servicio); al cliente la registra el propio conductor u operador. */
     @Test void driverCannotRateHimselfButM6Can() throws Exception {
         String body="{\"id_viaje\":\""+UUID.randomUUID()+"\",\"puntaje\":5}";
         mvc.perform(post("/api/v1/conductores/"+driver+"/calificaciones").header("Authorization","Bearer "+token("owner","DRIVER"))
@@ -200,7 +195,39 @@ class ProductionSecurityTest {
         String m6=token("service-account-grupo-05","m3-service","","viajes-be",Instant.now().plusSeconds(300),KEY);
         mvc.perform(post("/api/v1/conductores/"+driver+"/calificaciones").header("Authorization","Bearer "+m6)
                 .contentType("application/json").content(body))
+            .andExpect(status().isCreated());
+        mvc.perform(post("/api/v1/conductores/"+UUID.randomUUID()+"/calificaciones").header("Authorization","Bearer "+m6)
+                .contentType("application/json").content(body))
             .andExpect(status().isNotFound()).andExpect(jsonPath("$.codigo").value("NO_ENCONTRADO"));
+        String clientRating="{\"id_viaje\":\""+UUID.randomUUID()+"\",\"id_cliente\":\""+UUID.randomUUID()+"\",\"puntaje_cli\":5}";
+        mvc.perform(post("/api/v1/conductores/"+driver+"/calificaciones-cliente").header("Authorization","Bearer "+m6)
+                .contentType("application/json").content(clientRating))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/conductores/"+driver+"/calificaciones-cliente").header("Authorization","Bearer "+token("stranger","DRIVER"))
+                .contentType("application/json").content(clientRating))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/conductores/"+driver+"/calificaciones-cliente").header("Authorization","Bearer "+token("owner","DRIVER"))
+                .contentType("application/json").content(clientRating))
+            .andExpect(status().isCreated());
+    }
+    /** Contrato 3.0.1 · Habilitación sólo para operador; vehículos y tipos-servicio para servicio o propio conductor. */
+    @Test void onboardingAndQualificationSecurity301(@Autowired ar.edu.utn.frre.m3.adapter.persistence.repository.SpringDataVehicleRepository vehicles) throws Exception {
+        UUID car=UUID.randomUUID();
+        vehicles.saveAndFlush(new ar.edu.utn.frre.m3.adapter.persistence.entity.VehicleJpaEntity(car,driver,"AUTO","AUTO","AR","SEC301","Fiat","Uno",2020,"PENDING",1L,Instant.now(),Instant.now()));
+        String m4=token("service-account-grupo-03","m3-service","","ubicacion-be",Instant.now().plusSeconds(300),KEY);
+        String action="{\"accion\":\"OBSERVAR\",\"motivo\":\"Falta revisar\"}";
+        mvc.perform(post("/api/v1/conductores/"+driver+"/habilitacion").header("Authorization","Bearer "+token("owner","DRIVER"))
+                .contentType("application/json").content(action)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/conductores/"+driver+"/habilitacion").header("Authorization","Bearer "+m4)
+                .contentType("application/json").content(action)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/conductores/"+driver+"/vehiculos/"+car+"/habilitacion").header("Authorization","Bearer "+token("owner","DRIVER"))
+                .contentType("application/json").content(action)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/conductores/"+driver+"/vehiculos/"+car+"/habilitacion").header("Authorization","Bearer "+token("op-1","OPERATOR"))
+                .contentType("application/json").content(action)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/conductores/"+driver+"/vehiculos").header("Authorization","Bearer "+m4)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/conductores/"+driver+"/vehiculos/"+car+"/tipos-servicio").header("Authorization","Bearer "+m4)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/conductores/"+driver+"/vehiculos/"+car+"/tipos-servicio").header("Authorization","Bearer "+token("stranger","DRIVER"))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/conductores").header("Authorization","Bearer "+m4).contentType("application/json").content("{}")).andExpect(status().isForbidden());
     }
     /** GET /conductores: operador o servicio; un conductor no puede listar a todos. */
     @Test void driverCannotListAllDriversButServiceCan() throws Exception {

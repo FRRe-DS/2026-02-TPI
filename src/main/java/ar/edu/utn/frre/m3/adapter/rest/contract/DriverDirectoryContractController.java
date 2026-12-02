@@ -106,7 +106,7 @@ public class DriverDirectoryContractController {
             @JsonProperty("fecha_vencimiento") LocalDate fechaVencimiento, @JsonProperty("url_archivo") String urlArchivo,
             @JsonProperty("id_conductor") UUID idConductor, String estado) {
         static DocumentoConductor of(Document d, Instant now) {
-            return new DocumentoConductor("LICENCIA", d.getDocumentNumber(), null, ContractMappings.fecha(d.getIssuedAt()),
+            return new DocumentoConductor("LICENCIA", d.getDocumentNumber(), d.getCategory(), ContractMappings.fecha(d.getIssuedAt()),
                     ContractMappings.fecha(d.getValidUntil()), ContractMappings.urlArchivo(d), d.getDriverId(), ContractMappings.estadoDocumento(d, now));
         }
     }

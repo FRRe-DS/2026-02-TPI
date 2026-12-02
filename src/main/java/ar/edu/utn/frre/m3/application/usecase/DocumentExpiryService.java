@@ -159,6 +159,7 @@ public class DocumentExpiryService {
             case LICENSE -> "licencia vencida";
             case INSURANCE -> "seguro vencido";
             case VEHICLE_REGISTRATION -> "cédula vencida";
+            case VTV -> "VTV vencida";
         };
     }
 
