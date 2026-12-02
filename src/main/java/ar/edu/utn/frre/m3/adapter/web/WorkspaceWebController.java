@@ -56,11 +56,8 @@ public class WorkspaceWebController {
         this.modulePortal=modulePortal;
     }
     @GetMapping("/") public String root(Model model) { return access(model,false); }
-    /** Module chooser: the landing page "Ingresar" button leads here to pick M3, M1 or M4. */
-    @GetMapping("/ingresar") public String chooseModule(Model model) {
-        model.addAttribute("modules",modulePortal.modules(m3LoginPath()));
-        return "module-select";
-    }
+    /** The module chooser now lives on "/"; the old address stays valid for bookmarks and links. */
+    @GetMapping("/ingresar") public String chooseModule() { return "redirect:/"; }
     @GetMapping("/login/m1") public String m1Unavailable(Model model) { return access(model,true); }
     @GetMapping("/demo/access") public String demoAccess(jakarta.servlet.http.HttpServletRequest request) {
         startDemoSession(request);

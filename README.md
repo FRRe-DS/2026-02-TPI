@@ -69,7 +69,7 @@ local.
 
 La consola se encuentra en [http://localhost:8080](http://localhost:8080).
 Para iniciar M3 como conductor u operador, abrir
-[http://localhost:3003](http://localhost:3003), elegir **Ingresar con M1** e
+[http://localhost:3003](http://localhost:3003), elegir **Ingresar M3** e
 ingresar con la cuenta correspondiente.
 
 Las dos cuentas de **Alta de perfil** no tienen un registro en M3. Al iniciar

@@ -9,6 +9,8 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: docker,defensa
       M4_BASE_URL: ${M4_BASE_URL:-http://m4:8000}
+      # Estado de M4 en la pantalla de ingreso: el front (el que abre el botón), que reenvía /health a la API.
+      M4_HEALTH_URL: http://m4-front:8080/health/ready
       OIDC_TECH_TOKEN_URI: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/token
       OIDC_TECH_CLIENT_ID: m3-m4-demo
       OIDC_TECH_CLIENT_SECRET: ${M3_TECH_SECRET:?Ejecutar bash scripts/defensa.sh iniciar}

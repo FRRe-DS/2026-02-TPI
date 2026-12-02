@@ -39,10 +39,10 @@ class ProductionSecurityTest {
         r.add("OIDC_ISSUER",()->ISSUER);r.add("OIDC_JWKS_URI",()->"http://127.0.0.1:"+JWKS.getAddress().getPort()+"/jwks");r.add("OIDC_AUDIENCE",()->"m3-service");
     }
     @AfterAll static void stop() { JWKS.stop(0); }
-    @Test void landingAndModuleChooserArePublicAndM3EntryStartsTheM1Login() throws Exception {
-        mvc.perform(get("/")).andExpect(status().isOk());
-        mvc.perform(get("/ingresar")).andExpect(status().isOk())
+    @Test void entryPageIsPublicAndM3EntryStartsTheM1Login() throws Exception {
+        mvc.perform(get("/")).andExpect(status().isOk())
             .andExpect(content().string(containsString("/oauth2/authorization/keycloak")));
+        mvc.perform(get("/ingresar")).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/"));
     }
     @Autowired MockMvc mvc;
     @Autowired SpringDataDriverRepository drivers;

@@ -110,7 +110,7 @@ La carga se puede repetir sin insertar duplicados. Es una preparación de datos,
 ### Recorrido en vivo
 
 1. Ejecutar `bash scripts/defensa.sh estado`: comprobar M1, M3, M4 y PostgreSQL.
-2. Abrir M3 → **Ingresar** → **Ingresar a M3** (login de M1), usuario `m3-driver`.
+2. Abrir M3 → **Ingresar M3** (login de M1), usuario `m3-driver`.
 3. En **Mi perfil**, mostrar datos del conductor y su estado.
 4. En **Vehículos**, mostrar AUTO `M3D001`; el formulario permite registrar AUTO o MOTO.
 5. En **Documentación**, mostrar licencia, seguro y cédula aprobados/vigentes y sus revisiones.

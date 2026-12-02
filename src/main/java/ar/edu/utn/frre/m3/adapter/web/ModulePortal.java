@@ -1,16 +1,20 @@
 package ar.edu.utn.frre.m3.adapter.web;
 
 import ar.edu.utn.frre.m3.adapter.integration.ModuleHealthClient;
-import java.util.ArrayList;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * Modules of the local environment (M1, M3, M4) for the landing page and the module chooser (/ingresar).
- * Each module has one entry action (what "ingresar" means for it) and optional technical tools, plus a live
- * status. M1 and M4 are checked in parallel so a page waits at most one timeout.
+ * Modules of the local environment (M1, M4, M3) for the single entry page ("/"), in the order the page shows them.
+ * Each module has one entry action (what "ingresar" means for it) and a live status. M1 and M4 are checked in
+ * parallel so the page waits at most one timeout; M3 uses the same check as /health/ready (its database answers).
  * Browser URLs (links) and health URLs are configured separately because inside Docker M3 reaches the
  * other modules by service name (keycloak:8080, m4:8000) while the browser uses localhost.
  */
@@ -21,13 +25,8 @@ public class ModulePortal {
 
     public record Link(String label, String url, boolean external) {}
 
-    /**
-     * @param entry    main action of the chooser, or null when its URL is not configured
-     * @param tools    technical links for the landing side panel (admin console, API docs)
-     * @param featured the module of this application, highlighted in the chooser
-     */
-    public record Module(String code, String name, String description, Status status, Link entry,
-            List<Link> tools, boolean featured) {
+    /** @param entry main action of the module, or null when its URL is not configured */
+    public record Module(String code, String name, String description, Status status, Link entry) {
         public String statusLabel() {
             return switch (status) {
                 case UP -> "En línea";
@@ -38,45 +37,43 @@ public class ModulePortal {
     }
 
     private final ModuleHealthClient health;
+    private final BooleanSupplier m3Ready;
     private final String m1ConsoleUrl;
-    private final String m1AccountUrl;
     private final String m1HealthUrl;
-    private final String m4DocsUrl;
     private final String m4FrontUrl;
     private final String m4HealthUrl;
 
-    public ModulePortal(ModuleHealthClient health,
+    @Autowired
+    public ModulePortal(ModuleHealthClient health, DataSource dataSource,
             @Value("${app.modules.m1-console-url:}") String m1ConsoleUrl,
-            @Value("${app.modules.m1-account-url:}") String m1AccountUrl,
             @Value("${app.modules.m1-health-url:}") String m1HealthUrl,
-            @Value("${app.modules.m4-docs-url:}") String m4DocsUrl,
-            @Value("${app.modules.m4-health-url:}") String m4HealthUrl,
-            @Value("${app.modules.m4-front-url:}") String m4FrontUrl) {
+            @Value("${app.modules.m4-front-url:}") String m4FrontUrl,
+            @Value("${app.modules.m4-health-url:}") String m4HealthUrl) {
+        this(health, () -> databaseAnswers(dataSource), m1ConsoleUrl, m1HealthUrl, m4FrontUrl, m4HealthUrl);
+    }
+
+    ModulePortal(ModuleHealthClient health, BooleanSupplier m3Ready, String m1ConsoleUrl, String m1HealthUrl,
+            String m4FrontUrl, String m4HealthUrl) {
         this.health = health;
+        this.m3Ready = m3Ready;
         this.m1ConsoleUrl = m1ConsoleUrl;
-        this.m1AccountUrl = m1AccountUrl;
         this.m1HealthUrl = m1HealthUrl;
-        this.m4DocsUrl = m4DocsUrl;
-        this.m4HealthUrl = m4HealthUrl;
         this.m4FrontUrl = m4FrontUrl;
+        this.m4HealthUrl = m4HealthUrl;
     }
 
     /** @param m3LoginPath where the M3 entry sends the user (the M1 login flow, or the local fallback). */
     public List<Module> modules(String m3LoginPath) {
         CompletableFuture<Status> m1 = check(m1HealthUrl);
         CompletableFuture<Status> m4 = check(m4HealthUrl);
+        Status m3 = m3Ready.getAsBoolean() ? Status.UP : Status.DOWN;
         return List.of(
-                new Module("M3", "Conductores y vehículos",
-                        "Perfil, vehículos, documentos, habilitación y disponibilidad. Conductor u operador: M1 decide tu rol.",
-                        Status.UP, new Link("Ingresar a M3", m3LoginPath, false), List.of(), true),
-                new Module("M1", "Identidad",
-                        "Consola de Keycloak: realm, clientes, usuarios y roles que usan todos los módulos.",
-                        m1.join(), link("Ingresar a M1", m1ConsoleUrl),
-                        links(link("Mi cuenta", m1AccountUrl)), false),
-                new Module("M4", "Ubicación y disponibilidad",
-                        "Front del grupo 03: mapa, estado operativo, conductores cercanos y rutas.",
-                        m4.join(), link("Ingresar a M4", m4FrontUrl),
-                        links(link("Documentación de la API", m4DocsUrl)), false));
+                new Module("M1", "Identidad", "Administrá usuarios, roles y clientes de la plataforma.",
+                        m1.join(), link("Ingresar M1", m1ConsoleUrl)),
+                new Module("M4", "Ubicación y disponibilidad", "Simulador con mapa: estado de conductores, cercanos y rutas.",
+                        m4.join(), link("Ingresar M4", m4FrontUrl)),
+                new Module("M3", "Conductores y vehículos", "Administrá conductores y vehículos.",
+                        m3, new Link("Ingresar M3", m3LoginPath, false)));
     }
 
     private CompletableFuture<Status> check(String url) {
@@ -84,14 +81,17 @@ public class ModulePortal {
         return health.isUp(url.trim()).thenApply(up -> up ? Status.UP : Status.DOWN);
     }
 
+    /** Same rule as GET /health/ready: M3 is ready when its own database answers. */
+    private static boolean databaseAnswers(DataSource dataSource) {
+        try (Connection connection = dataSource.getConnection()) {
+            return connection.isValid(2);
+        } catch (SQLException ex) {
+            return false;
+        }
+    }
+
     /** External link, or null when the URL is not an absolute http(s) URL (no broken anchors). */
     private static Link link(String label, String url) {
         return ModuleHealthClient.isAbsoluteHttpUrl(url) ? new Link(label, url.trim(), true) : null;
-    }
-
-    private static List<Link> links(Link... candidates) {
-        List<Link> result = new ArrayList<>();
-        for (Link link : candidates) if (link != null) result.add(link);
-        return List.copyOf(result);
     }
 }
