@@ -83,6 +83,7 @@ app:
     m1-account-url: ${M1_ACCOUNT_URL:${OIDC_ISSUER:http://localhost:8080/realms/ds-2026-realm}/account/}
     m1-health-url: ${M1_HEALTH_URL:${OIDC_JWKS_URI:}}
     m4-docs-url: ${M4_DOCS_URL:http://localhost:8004/docs}
+    m4-front-url: ${M4_FRONT_URL:http://localhost:8040/}
     m4-health-url: ${M4_HEALTH_URL:${M4_BASE_URL:http://localhost:4004}/health/ready}
     check-timeout-ms: ${MODULES_CHECK_TIMEOUT_MS:800}
 

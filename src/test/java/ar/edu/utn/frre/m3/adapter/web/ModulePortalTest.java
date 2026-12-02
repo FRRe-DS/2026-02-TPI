@@ -21,7 +21,7 @@ class ModulePortalTest {
     @Test void m3IsFeaturedFirstAndEachModuleHasItsEntryToolsAndLiveStatus() {
         var portal = new ModulePortal(new FakeHealth("http://keycloak:8080/certs"), "http://localhost:8080/admin/",
                 "http://localhost:8080/realms/ds/account/", "http://keycloak:8080/certs", "http://localhost:8004/docs",
-                "http://m4:8000/health/ready");
+                "http://m4:8000/health/ready", "http://localhost:8040/");
         var modules = portal.modules("/oauth2/authorization/keycloak");
 
         assertEquals(List.of("M3", "M1", "M4"), modules.stream().map(ModulePortal.Module::code).toList());
@@ -34,19 +34,21 @@ class ModulePortalTest {
 
         var m1 = modules.get(1);
         assertEquals(ModulePortal.Status.UP, m1.status());
-        assertEquals("Ingresar a mi cuenta", m1.entry().label());
-        assertEquals("http://localhost:8080/realms/ds/account/", m1.entry().url());
-        assertEquals(List.of("Consola de administración"), m1.tools().stream().map(ModulePortal.Link::label).toList());
+        assertEquals("Ingresar a M1", m1.entry().label());
+        assertEquals("http://localhost:8080/admin/", m1.entry().url());
+        assertEquals(List.of("Mi cuenta"), m1.tools().stream().map(ModulePortal.Link::label).toList());
 
         var m4 = modules.get(2);
         assertEquals(ModulePortal.Status.DOWN, m4.status());
         assertEquals("Sin respuesta", m4.statusLabel());
-        assertEquals("http://localhost:8004/docs", m4.entry().url());
+        assertEquals("Ingresar a M4", m4.entry().label());
+        assertEquals("http://localhost:8040/", m4.entry().url());
         assertTrue(m4.entry().external());
+        assertEquals(List.of("Documentación de la API"), m4.tools().stream().map(ModulePortal.Link::label).toList());
     }
 
     @Test void missingHealthUrlIsNotConfiguredAndRelativeLinksAreDropped() {
-        var portal = new ModulePortal(new FakeHealth(), "", "/account/", "", "", "not a url");
+        var portal = new ModulePortal(new FakeHealth(), "", "/account/", "", "", "not a url", "");
         var modules = portal.modules("/login/m1");
 
         var m1 = modules.get(1);

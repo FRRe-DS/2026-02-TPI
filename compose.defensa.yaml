@@ -31,6 +31,12 @@ services:
       REDIS_PORT: "6379"
       KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/certs
       M3_BASE_URL: http://m3-app:3003/api/v1
+      # La búsqueda de cercanos de M4 consulta GET /conductores de M3 con el cliente oficial de M4
+      # (grupo-03, rol ubicacion-be). M4 toma el secreto de G2_CLIENT_SECRET cuando el cliente es M3_CLIENT_ID2.
+      KEYCLOAK_TOKEN_URL: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/token
+      M3_KEYCLOAK_CLIENT_ID: grupo-03
+      M3_CLIENT_ID2: grupo-03
+      G2_CLIENT_SECRET: ${M4_CLIENT_SECRET:?Ejecutar bash scripts/defensa.sh iniciar}
       OTEL_SDK_DISABLED: "true"
       LOG_LEVEL: INFO
     depends_on:
@@ -45,6 +51,20 @@ services:
       interval: 5s
       timeout: 4s
       retries: 20
+    networks: [m3_network]
+
+  m4-front:
+    # Front oficial de M4 (G03, simulador con mapa) publicado por su CI; fijado por digest.
+    # nginx sirve la app y reenvía /api y /health a la API de M4. Se abre en http://localhost:8040
+    image: ghcr.io/frre-ds/m4-g03-front@sha256:01f6ff738ee6abfee3e2a42f48b9abf81882241a8bc26e2a20da8582797d4295
+    restart: unless-stopped
+    ports:
+      - "8040:8080"
+    environment:
+      API_UPSTREAM: http://m4:8000
+    depends_on:
+      m4:
+        condition: service_healthy
     networks: [m3_network]
 
   m4-postgres:

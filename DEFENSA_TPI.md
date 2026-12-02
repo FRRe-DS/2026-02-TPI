@@ -81,6 +81,7 @@ URLs en el navegador:
 | M3 | http://localhost:3003 |
 | Keycloak | http://localhost:8080 |
 | Swagger de M4 | http://localhost:8004/docs |
+| Front de M4 (G03), con mapa | http://localhost:8040 — pegar en "Token" el resultado de `bash scripts/defensa.sh token-m4` (vence a los 5 min) |
 | Ubicación de M3, después del login | http://localhost:3003/ui/location |
 
 Dentro de Docker, M3 llama a `http://m4:8000`, **no a localhost**. `M4_BASE_URL` se configura en el entorno del Compose. La URL pública del issuer es `http://localhost:8080/realms/ds-2026-realm`; el token y JWKS se consultan internamente por `http://keycloak:8080`. La diferencia permite conservar el login del navegador.

@@ -33,6 +33,12 @@ realm['users'].append({
     'serviceAccountClientId': 'm3-m4-demo', 'realmRoles': ['conductores-be']})
 Path('/output/realm-m3-local.json').write_text(json.dumps(realm, indent=2))
 PY
+    # Secreto del cliente oficial de M4 (grupo-03): M4 lo usa para consultar a M3 y token-m4 para el front de M4.
+    if ! grep -q '^M4_CLIENT_SECRET=' .env.defensa; then
+      docker run --rm -i --entrypoint python "$M4_IMAGE" -c \
+        'import json,sys; c=[c for c in json.load(sys.stdin)["clients"] if c["clientId"]=="grupo-03"][0]; print("M4_CLIENT_SECRET="+c["secret"])' \
+        < scripts/keycloak/realm-m3-local.json >> .env.defensa
+    fi
     chmod 755 .local/defensa/keycloak
     chmod 644 .local/defensa/keycloak/realm-m3-local.json
     if [[ "${1:-iniciar}" == preparar ]] || ! docker image inspect m3-defensa:local > /dev/null 2>&1; then
@@ -41,6 +47,7 @@ PY
     "${COMPOSE[@]}" up -d --no-build --wait --wait-timeout 300
     "${COMPOSE[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U m3_user -d m3_db < scripts/seed-local.sql
     echo 'Listo. M3: http://localhost:3003 · DRIVER: m3-driver · OPERATOR: m3-operator'
+    echo 'M1 (Keycloak): http://localhost:8080/admin · M4 (front): http://localhost:8040 · token para M4: bash scripts/defensa.sh token-m4'
     echo 'Guía y contraseñas de prueba: DEFENSA_TPI.md'
     ;;
   estado)
@@ -49,9 +56,17 @@ PY
     echo 'M1 OK'
     curl --fail --silent --show-error --max-time 5 --write-out '\nM3 OK\n' http://localhost:3003/health/ready
     curl --fail --silent --show-error --max-time 5 --write-out '\nM4 OK\n' http://localhost:8004/health/ready
+    curl --fail --silent --show-error --max-time 5 http://localhost:8040/ > /dev/null && echo 'Front M4 OK'
     "${COMPOSE[@]}" exec -T postgres pg_isready -U m3_user -d m3_db
     ;;
   logs) "${COMPOSE[@]}" logs -f --tail=30 m3-app m4 ;;
+  token-m4)
+    # JWT de 5 minutos del cliente grupo-03 para pegar en el campo "Token" del front de M4.
+    secret=$(grep '^M4_CLIENT_SECRET=' .env.defensa | cut -d= -f2-)
+    curl --fail --silent --show-error http://localhost:8080/realms/ds-2026-realm/protocol/openid-connect/token \
+      -d grant_type=client_credentials -d client_id=grupo-03 --data-urlencode "client_secret=$secret" \
+      | sed -E 's/.*"access_token":"([^"]+)".*/\1/'
+    ;;
   parar) "${COMPOSE[@]}" stop ;;
-  *) echo 'Uso: bash scripts/defensa.sh iniciar|preparar|estado|logs|parar' >&2; exit 1 ;;
+  *) echo 'Uso: bash scripts/defensa.sh iniciar|preparar|estado|logs|token-m4|parar' >&2; exit 1 ;;
 esac

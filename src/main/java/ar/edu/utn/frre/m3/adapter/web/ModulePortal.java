@@ -42,6 +42,7 @@ public class ModulePortal {
     private final String m1AccountUrl;
     private final String m1HealthUrl;
     private final String m4DocsUrl;
+    private final String m4FrontUrl;
     private final String m4HealthUrl;
 
     public ModulePortal(ModuleHealthClient health,
@@ -49,13 +50,15 @@ public class ModulePortal {
             @Value("${app.modules.m1-account-url:}") String m1AccountUrl,
             @Value("${app.modules.m1-health-url:}") String m1HealthUrl,
             @Value("${app.modules.m4-docs-url:}") String m4DocsUrl,
-            @Value("${app.modules.m4-health-url:}") String m4HealthUrl) {
+            @Value("${app.modules.m4-health-url:}") String m4HealthUrl,
+            @Value("${app.modules.m4-front-url:}") String m4FrontUrl) {
         this.health = health;
         this.m1ConsoleUrl = m1ConsoleUrl;
         this.m1AccountUrl = m1AccountUrl;
         this.m1HealthUrl = m1HealthUrl;
         this.m4DocsUrl = m4DocsUrl;
         this.m4HealthUrl = m4HealthUrl;
+        this.m4FrontUrl = m4FrontUrl;
     }
 
     /** @param m3LoginPath where the M3 entry sends the user (the M1 login flow, or the local fallback). */
@@ -67,12 +70,12 @@ public class ModulePortal {
                         "Perfil, vehículos, documentos, habilitación y disponibilidad. Conductor u operador: M1 decide tu rol.",
                         Status.UP, new Link("Ingresar a M3", m3LoginPath, false), List.of(), true),
                 new Module("M1", "Identidad",
-                        "Tu cuenta en Keycloak: datos personales y sesiones abiertas.",
-                        m1.join(), link("Ingresar a mi cuenta", m1AccountUrl),
-                        links(link("Consola de administración", m1ConsoleUrl)), false),
+                        "Consola de Keycloak: realm, clientes, usuarios y roles que usan todos los módulos.",
+                        m1.join(), link("Ingresar a M1", m1ConsoleUrl),
+                        links(link("Mi cuenta", m1AccountUrl)), false),
                 new Module("M4", "Ubicación y disponibilidad",
-                        "API de estado operativo y ubicación de conductores, con su documentación interactiva (Swagger).",
-                        m4.join(), link("Abrir API de M4", m4DocsUrl),
+                        "Front del grupo 03: mapa, estado operativo, conductores cercanos y rutas.",
+                        m4.join(), link("Ingresar a M4", m4FrontUrl),
                         links(link("Documentación de la API", m4DocsUrl)), false));
     }
 
