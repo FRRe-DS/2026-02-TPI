@@ -39,7 +39,7 @@ services:
       OIDC_TECH_CLIENT_SECRET: ${OIDC_TECH_CLIENT_SECRET:-}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       M4_WORKER_ENABLED: ${M4_WORKER_ENABLED:-true}
-      OIDC_AUDIENCE: ${OIDC_AUDIENCE:-account}
+      OIDC_AUDIENCE: ${OIDC_AUDIENCE-}
       OIDC_WEB_CLIENT_ID: ${OIDC_WEB_CLIENT_ID:-m3-web-client}
       OIDC_WEB_CLIENT_SECRET: ${OIDC_WEB_CLIENT_SECRET:-}
       # El realm local importa un cliente público con PKCE.

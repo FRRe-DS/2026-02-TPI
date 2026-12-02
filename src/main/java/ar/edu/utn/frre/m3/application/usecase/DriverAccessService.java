@@ -22,6 +22,21 @@ public class DriverAccessService {
         Driver d=driver(id);
         if(!isSelf(d,actor())) throw new DriverAccessDeniedException("La operación corresponde al propio conductor.");
     }
+    public java.util.Optional<String> subjectIfPresent() { return principal.getSubject(); }
+    public boolean isDriverClaimPresent() { return principal.claim("id_conductor").isPresent(); }
+    public UUID operatorId() {
+        var claimed = principal.claim("id_operador");
+        if (claimed.isPresent()) {
+            UUID parsed = parseUuidOrNull(claimed.get());
+            if (parsed != null) return parsed;
+        }
+        return principal.getSubject().map(DriverAccessService::parseUuidOrNull).orElse(null);
+    }
+    private static UUID parseUuidOrNull(String value) {
+        if (value == null || value.isBlank()) return null;
+        try { return UUID.fromString(value.trim()); }
+        catch (IllegalArgumentException ex) { return null; }
+    }
     /**
      * Contrato M3 2.0.0: el token del rol conductor trae el claim {@code id_conductor}. Si viene, decide sólo él;
      * si no viene, se usa el sujeto del token ({@code identity_subject}), como antes.

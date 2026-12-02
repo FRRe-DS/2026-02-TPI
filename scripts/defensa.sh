@@ -22,11 +22,12 @@ from pathlib import Path
 realm = json.loads(Path('/input/realm-m3-local.json').read_text())
 if not any(role.get('name') == 'conductores-be' for role in realm['roles']['realm']):
     realm['roles']['realm'].append({'name': 'conductores-be'})
+mappers = next((c['protocolMappers'] for c in realm['clients'] if c.get('protocolMappers')), [])
 realm['clients'].append({
     'clientId': 'm3-m4-demo', 'enabled': True, 'protocol': 'openid-connect',
     'publicClient': False, 'serviceAccountsEnabled': True,
     'standardFlowEnabled': False, 'secret': os.environ['M3_TECH_SECRET'],
-    'protocolMappers': realm['clients'][0]['protocolMappers']})
+    'protocolMappers': mappers})
 realm['users'].append({
     'username': 'service-account-m3-m4-demo', 'enabled': True,
     'serviceAccountClientId': 'm3-m4-demo', 'realmRoles': ['conductores-be']})
@@ -39,7 +40,7 @@ PY
     fi
     "${COMPOSE[@]}" up -d --no-build --wait --wait-timeout 300
     "${COMPOSE[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U m3_user -d m3_db < scripts/seed-local.sql
-    echo 'Listo. M3: http://localhost:3003 · DRIVER: m3-demo · OPERATOR: m3-operator'
+    echo 'Listo. M3: http://localhost:3003 · DRIVER: m3-driver · OPERATOR: m3-operator'
     echo 'Guía y contraseñas de prueba: DEFENSA_TPI.md'
     ;;
   estado)

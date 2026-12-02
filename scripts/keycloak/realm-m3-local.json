@@ -692,7 +692,10 @@
     {
       "username": "m3-demo",
       "enabled": true,
-      "emailVerified": false,
+      "emailVerified": true,
+      "firstName": "Conductor",
+      "lastName": "Demo",
+      "email": "m3-demo@example.com",
       "credentials": [
         {
           "type": "password",
@@ -707,7 +710,10 @@
     {
       "username": "m3-alta-prueba",
       "enabled": true,
-      "emailVerified": false,
+      "emailVerified": true,
+      "firstName": "Alta",
+      "lastName": "Sin Perfil",
+      "email": "m3-alta-prueba@example.com",
       "credentials": [
         {
           "type": "password",
@@ -722,7 +728,10 @@
     {
       "username": "m3-alta-prueba-2",
       "enabled": true,
-      "emailVerified": false,
+      "emailVerified": true,
+      "firstName": "Alta",
+      "lastName": "Sin Perfil Dos",
+      "email": "m3-alta-prueba-2@example.com",
       "credentials": [
         {
           "type": "password",

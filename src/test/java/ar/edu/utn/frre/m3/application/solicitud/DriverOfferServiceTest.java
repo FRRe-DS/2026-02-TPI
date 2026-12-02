@@ -13,6 +13,7 @@ import ar.edu.utn.frre.m3.domain.Driver;
 import ar.edu.utn.frre.m3.domain.DriverOperationalState;
 import ar.edu.utn.frre.m3.domain.QualificationStatus;
 import ar.edu.utn.frre.m3.domain.exception.DomainValidationException;
+import ar.edu.utn.frre.m3.domain.exception.DriverNotFoundException;
 import ar.edu.utn.frre.m3.domain.exception.DriverNotQualifiedException;
 import ar.edu.utn.frre.m3.domain.exception.IntegrationUnavailableException;
 import java.time.Clock;
@@ -154,21 +155,41 @@ class DriverOfferServiceTest {
 
     @Test @DisplayName("oferta_id repetido con otros datos: 409 para todo el lote, no se guarda nada")
     void conflictingBatchStoresNothing() {
+        UUID beto = UUID.randomUUID(); driverIs(beto, DriverOperationalState.AVAILABLE);
         UUID o1 = UUID.randomUUID();
         service.receiveBatch(lote(UUID.randomUUID(), NOW.plusSeconds(30), new LoteOfertas.Oferta(o1, ana)));
         UUID nueva = UUID.randomUUID();
         assertThrows(SolicitudDuplicadaException.class, () -> service.receiveBatch(lote(UUID.randomUUID(), NOW.plusSeconds(30),
-                new LoteOfertas.Oferta(nueva, ana), new LoteOfertas.Oferta(o1, ana))));
+                new LoteOfertas.Oferta(nueva, beto), new LoteOfertas.Oferta(o1, ana))));
         assertTrue(repo.findByIdSolicitudM5(nueva).isEmpty());
     }
 
-    @Test @DisplayName("Lote con un conductor no disponible: se omite sólo esa oferta")
-    void batchWithUnavailableDriverSkipsOnlyThatOffer() {
+    @Test @DisplayName("Lote con conductor no disponible se guarda igual; conductor inexistente falla 404 sin guardar nada")
+    void batchAcceptsBusyDriverAndFailsAllOnMissingDriver() {
         UUID beto = UUID.randomUUID(); driverIs(beto, DriverOperationalState.BUSY);
         UUID o1 = UUID.randomUUID(), o2 = UUID.randomUUID();
-        List<Solicitud> stored = service.receiveBatch(lote(UUID.randomUUID(), NOW.plusSeconds(30), new LoteOfertas.Oferta(o1, ana), new LoteOfertas.Oferta(o2, beto)));
-        assertEquals(1, stored.size());
-        assertTrue(repo.findByIdSolicitudM5(o2).isEmpty());
+        List<Solicitud> stored = service.receiveBatch(lote(UUID.randomUUID(), NOW.plusSeconds(30),
+                new LoteOfertas.Oferta(o1, ana), new LoteOfertas.Oferta(o2, beto)));
+        assertEquals(2, stored.size());
+        assertTrue(repo.findByIdSolicitudM5(o2).isPresent());
+
+        UUID faltante = UUID.randomUUID(), o3 = UUID.randomUUID(), o4 = UUID.randomUUID();
+        when(drivers.findById(faltante)).thenReturn(Optional.empty());
+        assertThrows(DriverNotFoundException.class, () -> service.receiveBatch(lote(UUID.randomUUID(), NOW.plusSeconds(30),
+                new LoteOfertas.Oferta(o3, ana), new LoteOfertas.Oferta(o4, faltante))));
+        assertTrue(repo.findByIdSolicitudM5(o3).isEmpty());
+    }
+
+    @Test @DisplayName("Reenvío idéntico ya vencido sigue devolviendo 200 sin crear duplicados")
+    void expiredIdenticalResendStillSucceeds() {
+        UUID sol = UUID.randomUUID(), o1 = UUID.randomUUID();
+        Instant past = NOW.minusSeconds(10);
+        var original = new Solicitud(UUID.randomUUID(), ana, o1, null, sol, "PASAJEROS",
+                new PuntoViaje(-27.4511, -58.9867, null), new PuntoViaje(-27.4698, -58.8306, null),
+                EstadoSolicitud.PENDIENTE, past, null, null, past.minusSeconds(30), 0, "AUTO");
+        repo.insert(original);
+        List<Solicitud> res = service.receiveBatch(lote(sol, past, new LoteOfertas.Oferta(o1, ana)));
+        assertEquals(1, res.size());
     }
 
     @Test @DisplayName("Lote vencido o vacío: se rechaza entero")

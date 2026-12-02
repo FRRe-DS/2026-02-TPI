@@ -1,4 +1,5 @@
 package ar.edu.utn.frre.m3.application.usecase;
+import ar.edu.utn.frre.m3.application.exception.CalificacionDuplicadaException;
 import ar.edu.utn.frre.m3.domain.SavedCustomerRating;
 import ar.edu.utn.frre.m3.application.port.*;
 import ar.edu.utn.frre.m3.domain.*;
@@ -43,5 +44,36 @@ public class CustomerRatingService {
         access.driver(driverId);
         if(offset<0 || limit<1 || limit>100) throw new IllegalArgumentException("Paginación inválida.");
         return ratings.history(driverId,offset,limit);
+    }
+
+    /**
+     * Contrato M3 3.0.1 · {@code POST /conductores/{id_conductor}/calificaciones-cliente}:
+     * guarda el puntaje y comentario del conductor hacia el cliente sin consultar a otro módulo.
+     */
+    public CustomerRating rateFromContract(UUID driverId, UUID tripId, UUID clientId, int score, String comment) {
+        access.driver(driverId);
+        if (score < 1 || score > 5) {
+            throw new DomainValidationException("puntaje_cli debe estar entre 1 y 5.");
+        }
+        if (comment != null && comment.length() > 500) {
+            throw new DomainValidationException("comentario_cli no puede superar los 500 caracteres.");
+        }
+        String tripKey = tripId.toString();
+        String clientKey = clientId.toString();
+        String fingerprint = tripKey + ":" + clientKey + ":" + score + ":" + (comment == null ? "" : comment);
+        return transactions.executeInTransaction(() -> {
+            drivers.findByIdWithPessimisticLock(driverId).orElseThrow(() -> new DriverNotFoundException(driverId));
+            var existing = ratings.findByTrip(driverId, tripKey);
+            if (existing.isPresent()) {
+                CustomerRating saved = existing.get();
+                if (clientKey.equals(saved.clientId()) && saved.score() == score && Objects.equals(saved.comment(), comment)) {
+                    return saved;
+                }
+                throw new CalificacionDuplicadaException("El viaje ya fue calificado con otros datos.");
+            }
+            CustomerRating rating = new CustomerRating(UUID.randomUUID(), driverId, tripKey, clientKey, score, comment, clock.instant());
+            ratings.save(rating, "contract:" + tripKey, fingerprint);
+            return rating;
+        });
     }
 }

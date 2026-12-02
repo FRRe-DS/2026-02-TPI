@@ -29,7 +29,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 public class SecurityConfig {
     @Value("${app.security.issuer:${OIDC_ISSUER:}}") private String issuer;
     @Value("${app.security.jwks-uri:${OIDC_JWKS_URI:}}") private String jwks;
-    @Value("${app.security.audience:${OIDC_AUDIENCE:account}}") private String audience;
+    @Value("${app.security.audience:${OIDC_AUDIENCE:}}") private String audience;
     @Value("${OIDC_WEB_CLIENT_ID:m3-web-client}") private String webClient;
     @Bean @ConditionalOnMissingBean(JwtDecoder.class)
     public JwtDecoder jwtDecoder(DevelopmentMode mode) {
@@ -39,8 +39,11 @@ public class SecurityConfig {
         }
         NimbusJwtDecoder decoder=NimbusJwtDecoder.withJwkSetUri(jwks).build();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer),jwt->{
-            // Sin claim "aud", getAudience() es null: se rechaza con 401 en vez de romper con 500.
-            boolean valid=jwt.getAudience()!=null && jwt.getAudience().contains(audience) && jwt.getSubject()!=null && !jwt.getSubject().isBlank()
+            // The shared ds-2026-realm issues service tokens (grupo-XX) without an "aud" claim, so an empty
+            // OIDC_AUDIENCE disables the audience check. Signature, issuer, expiry and subject are still validated,
+            // and each endpoint still requires a role. Without "aud", getAudience() is null: 401 instead of 500.
+            boolean audienceOk=audience.isBlank() || (jwt.getAudience()!=null && jwt.getAudience().contains(audience));
+            boolean valid=audienceOk && jwt.getSubject()!=null && !jwt.getSubject().isBlank()
                     && jwt.getExpiresAt()!=null && !"ID".equalsIgnoreCase(jwt.getClaimAsString("typ"));
             return valid?OAuth2TokenValidatorResult.success():OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token","Audiencia o tipo de token inválido",null));
         }));return decoder;
@@ -87,7 +90,7 @@ public class SecurityConfig {
             DriverAccessService access,CurrentPrincipalPort principal, DemoAccessAuthenticationFilter demoAccess,
             RoleNavigation navigation) throws Exception {
         http.authorizeHttpRequests(a->{
-            a.requestMatchers("/","/health/**","/actuator/health/**","/css/**","/js/**","/images/**","/vendor/**","/login/**","/oauth2/**","/demo/access","/demo/operator","/error").permitAll();
+            a.requestMatchers("/","/ingresar","/health/**","/actuator/health/**","/css/**","/js/**","/images/**","/vendor/**","/login/**","/oauth2/**","/demo/access","/demo/operator","/error").permitAll();
             if(mode.enabled()) a.anyRequest().permitAll();
             else a.requestMatchers("/ui/operator/**").hasAnyRole("OPERATOR","OPERADOR","ADMIN","ADMINISTRADOR")
                 .requestMatchers("/ui/register/**","/ui/vehicles/**","/ui/documents/**","/ui/qualification/**","/ui/availability/**","/ui/location/**","/ui/customer-ratings/**","/ui/drivers/**","/ui/offers/**","/ui/trip/**").hasAnyRole("DRIVER","CONDUCTOR")

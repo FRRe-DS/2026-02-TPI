@@ -26,6 +26,7 @@ public class Document {
     private Instant reviewedAt;
     private String reviewedBy;
     private final Instant createdAt;
+    private final String category;
 
     public Document(UUID id, UUID driverId, UUID vehicleId, DocumentType documentType,
                     String documentNumber, String issuingEntity, Instant issuedAt,
@@ -35,7 +36,7 @@ public class Document {
                     Instant createdAt) {
         this(id, driverId, vehicleId, documentType, documentNumber, issuingEntity, issuedAt,
                 validUntil, storageReference, revision, status, isCurrent, driverVersion,
-                rejectionReason, reviewedAt, reviewedBy, createdAt, Set.of());
+                rejectionReason, reviewedAt, reviewedBy, createdAt, Set.of(), null);
     }
 
     public Document(UUID id, UUID driverId, UUID vehicleId, DocumentType documentType,
@@ -44,6 +45,17 @@ public class Document {
                     DocumentStatus status, boolean isCurrent, Long driverVersion,
                     String rejectionReason, Instant reviewedAt, String reviewedBy,
                     Instant createdAt, Set<ServiceType> serviceTypes) {
+        this(id, driverId, vehicleId, documentType, documentNumber, issuingEntity, issuedAt,
+                validUntil, storageReference, revision, status, isCurrent, driverVersion,
+                rejectionReason, reviewedAt, reviewedBy, createdAt, serviceTypes, null);
+    }
+
+    public Document(UUID id, UUID driverId, UUID vehicleId, DocumentType documentType,
+                    String documentNumber, String issuingEntity, Instant issuedAt,
+                    Instant validUntil, String storageReference, int revision,
+                    DocumentStatus status, boolean isCurrent, Long driverVersion,
+                    String rejectionReason, Instant reviewedAt, String reviewedBy,
+                    Instant createdAt, Set<ServiceType> serviceTypes, String category) {
         this.id = Objects.requireNonNull(id, "document id cannot be null");
         this.driverId = Objects.requireNonNull(driverId, "driver id cannot be null");
         this.vehicleId = vehicleId;
@@ -62,6 +74,7 @@ public class Document {
         this.reviewedAt = reviewedAt;
         this.reviewedBy = reviewedBy;
         this.createdAt = createdAt != null ? createdAt : Instant.now();
+        this.category = category != null && !category.isBlank() ? category.trim() : null;
 
         if (!issuedAt.isBefore(validUntil)) {
             throw new InvalidDocumentPeriodException(issuedAt, validUntil);
@@ -145,4 +158,16 @@ public class Document {
     public Instant getReviewedAt() { return reviewedAt; }
     public String getReviewedBy() { return reviewedBy; }
     public Instant getCreatedAt() { return createdAt; }
+    public String getCategory() { return category; }
+
+    public static Document createApprovedForContract(UUID driverId, UUID vehicleId, DocumentType documentType,
+                                                     String documentNumber, String issuingEntity, String category,
+                                                     Instant issuedAt, Instant validUntil, String storageReference,
+                                                     int revision, long driverVersion, Set<ServiceType> serviceTypes,
+                                                     String actor, Instant now) {
+        return new Document(UUID.randomUUID(), driverId, vehicleId, documentType, documentNumber.trim(),
+                issuingEntity != null && !issuingEntity.isBlank() ? issuingEntity.trim() : null,
+                issuedAt, validUntil, storageReference, revision, DocumentStatus.APPROVED, true, driverVersion,
+                null, now, actor, now, serviceTypes == null ? Set.of() : serviceTypes, category);
+    }
 }

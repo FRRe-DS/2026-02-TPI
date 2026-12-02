@@ -2,9 +2,11 @@ package ar.edu.utn.frre.m3.adapter.rest.contract;
 
 import ar.edu.utn.frre.m3.application.calificacion.CalificacionConductor;
 import ar.edu.utn.frre.m3.application.calificacion.DriverRatingService;
+import ar.edu.utn.frre.m3.application.usecase.CustomerRatingService;
+import ar.edu.utn.frre.m3.domain.CustomerRating;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
-import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,34 +16,68 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Contrato M3 2.0.0 · {@code POST /api/v1/conductores/{id_conductor}/calificaciones}: M6 (rol servicio) registra el puntaje que
- * el pasajero le dio al conductor. Responde 201 con {@code CalificacionConductor}, también ante un reenvío idéntico.
+ * Operaciones de calificación del contrato M3 3.0.1:
+ * <ul>
+ *   <li>{@code POST /api/v1/conductores/{id_conductor}/calificaciones}: M6/M2 registra el puntaje al conductor.</li>
+ *   <li>{@code POST /api/v1/conductores/{id_conductor}/calificaciones-cliente}: el conductor califica al cliente.</li>
+ * </ul>
  */
 @RestController
 public class CalificacionesContractController {
 
     private final DriverRatingService ratings;
+    private final CustomerRatingService customerRatings;
 
-    public CalificacionesContractController(DriverRatingService ratings) {
+    public CalificacionesContractController(DriverRatingService ratings, CustomerRatingService customerRatings) {
         this.ratings = ratings;
+        this.customerRatings = customerRatings;
     }
 
     @PostMapping("/api/v1/conductores/{idConductor}/calificaciones")
     public ResponseEntity<CalificacionJson> calificar(@PathVariable UUID idConductor, @RequestBody JsonNode body) {
-        if (body == null || !body.isObject()) throw new IllegalArgumentException("El cuerpo de la solicitud no es válido.");
-        JsonNode viaje = body.get("id_viaje"), puntaje = body.get("puntaje");
-        if (viaje == null || !viaje.isTextual()) throw new IllegalArgumentException("id_viaje es obligatorio.");
-        UUID idViaje;
-        try { idViaje = UUID.fromString(viaje.asText()); }
-        catch (IllegalArgumentException ex) { throw new IllegalArgumentException("id_viaje debe ser un UUID."); }
-        if (puntaje == null || !puntaje.isIntegralNumber()) throw new IllegalArgumentException("puntaje debe ser un número entero.");
-        return ResponseEntity.status(HttpStatus.CREATED).body(CalificacionJson.of(ratings.rate(idConductor, idViaje, puntaje.asInt())));
+        ContractJson.requireObject(body);
+        UUID idViaje = ContractJson.uuid(body, "id_viaje");
+        int puntaje = ContractJson.integer(body, "puntaje");
+        return ResponseEntity.status(HttpStatus.CREATED).body(CalificacionJson.of(ratings.rate(idConductor, idViaje, puntaje)));
+    }
+
+    @PostMapping("/api/v1/conductores/{idConductor}/calificaciones-cliente")
+    public ResponseEntity<CalificacionClienteJson> calificarCliente(@PathVariable UUID idConductor, @RequestBody JsonNode body) {
+        ContractJson.requireObject(body);
+        UUID idViaje = ContractJson.uuid(body, "id_viaje");
+        UUID idCliente = ContractJson.uuid(body, "id_cliente");
+        int puntaje = ContractJson.integer(body, "puntaje_cli");
+        String comentario = null;
+        if (body.has("comentario_cli") && !body.get("comentario_cli").isNull()) {
+            JsonNode commentNode = body.get("comentario_cli");
+            if (!commentNode.isTextual()) {
+                throw new IllegalArgumentException("comentario_cli debe ser texto.");
+            }
+            comentario = commentNode.asText();
+        }
+        CustomerRating saved = customerRatings.rateFromContract(idConductor, idViaje, idCliente, puntaje, comentario);
+        return ResponseEntity.status(HttpStatus.CREATED).body(CalificacionClienteJson.of(saved));
     }
 
     public record CalificacionJson(UUID id, @JsonProperty("id_viaje") UUID idViaje, @JsonProperty("id_conductor") UUID idConductor,
             int puntaje, String fecha) {
         static CalificacionJson of(CalificacionConductor c) {
-            return new CalificacionJson(c.id(), c.idViaje(), c.idConductor(), c.puntaje(), c.fecha().truncatedTo(ChronoUnit.MILLIS).toString());
+            return new CalificacionJson(c.id(), c.idViaje(), c.idConductor(), c.puntaje(), ContractMappings.utc(c.fecha()));
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record CalificacionClienteJson(
+            UUID id,
+            @JsonProperty("id_viaje") UUID idViaje,
+            @JsonProperty("id_conductor") UUID idConductor,
+            @JsonProperty("id_cliente") UUID idCliente,
+            @JsonProperty("puntaje_cli") int puntajeCli,
+            @JsonProperty("comentario_cli") String comentarioCli,
+            String fecha) {
+        static CalificacionClienteJson of(CustomerRating r) {
+            return new CalificacionClienteJson(r.id(), UUID.fromString(r.tripId()), r.driverId(),
+                    UUID.fromString(r.clientId()), r.score(), r.comment(), ContractMappings.utc(r.createdAt()));
         }
     }
 }

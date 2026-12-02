@@ -20,6 +20,10 @@ public interface DriverRepository {
 
     boolean existsByIdentitySubject(String identitySubject);
 
+    default boolean existsByDni(String dni) {
+        return false;
+    }
+
     Driver save(Driver driver);
 
     default List<Driver> findAll() {

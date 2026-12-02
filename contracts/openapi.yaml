@@ -7,35 +7,18 @@
 openapi: 3.0.3
 info:
   title: M3 — Conductores y Vehículos
-  version: 0.6.0
+  version: 3.0.1
   description: >-
-    PROPUESTA para revisión, no contrato aprobado ni implementación desplegada. Base: RF-3.1 a RF-3.7 del TPI 2026.
-    Arquitectura Java/Spring Boot y PostgreSQL; web Thymeleaf prevista desde E1. El cambio de stack no modifica las
-    operaciones JSON del contrato 0.1.1. Las páginas HTML /ui/** y el login OIDC se documentan en el Markdown asociado,
-    no en paths. La sesión web no autentica estas operaciones: la API mantiene Bearer JWT.
-    Las extensiones x-allowed-human-roles y x-required-service-scopes documentan el acceso; Spring Security y los casos
-    de uso deben aplicar permisos y propiedad. Roles y scopes se acuerdan con M1. Ningún token técnico representa a
-    un conductor humano. Las operaciones E2 permanecen en el diseño; la release E1 publicará sólo las implementadas.
-    API versionada /api/v1. Las respuestas de habilitación no constituyen reserva ni asignación.
-    0.3.0 agrega, con las mismas formas del contrato común M3 2.0.0 (igual en 3.0.0), las tres lecturas que M4
-    consume al validar candidatos: /api/v1/conductores/{id_conductor}/estado, /ubicacion y /vehiculos/{id_vehiculo}.
-    Sus errores son application/problem+json con los miembros adicionales codigo y mensaje del esquema Error común.
-    0.4.0 (T8): las operaciones de integración aceptan, además de su scope, los roles de servicio del realm compartido
-    (x-allowed-service-roles); el aviso HTTP de M6 queda marcado como no usado por M6, que comunica fin y cancelación con
-    eventos y es consultado por M3 en GET /api/v1/trips/{tripId}.
-    0.5.0 (29/11/2026, contratos de la cátedra): M3 expone las operaciones del contrato común M3 2.0.0 que tocan a T7 y
-    T8 tal como están en contracts/reference/m3-contrato-2.0.0.yaml (copia sin cambios): PATCH /conductores/{id}/estado,
-    GET /conductores, GET /conductores/{id}, GET y POST /conductores/{id}/solicitudes, POST /solicitudes/{id} y
-    POST /conductores/{id}/calificaciones. Además, por acuerdo con M5 del 29/11/2026 (aval de la cátedra y OK del
-    Grupo 15), POST /api/v1/solicitudes/ofertas/lotes recibe el LoteOfertasM3 de M5 1.5.3; esta ruta no está en M3 2.0.0
-    y el contrato común no se modificó. Al aceptar, M3 confirma con M5 en POST /api/v1/ofertas/{oferta_id}/responder
-    (M5 1.5.3) con un límite de 2 s; el rechazo no se envía (M3 2.0.0; M5 confirmó que le alcanza con el vencimiento).
-    Las rutas /api/v1/integration/m5/offers y /api/v1/integration/m6/trips/completed quedan obsoletas.
-    0.6.0 (1/12/2026, T8): M3 consume por RabbitMQ los eventos de M6 3.0.0 (cola m3.trips en el exchange m6.events):
-    con TripCompleted o TripCancelled del viaje actual, el conductor pasa de OCUPADO a CONECTADO; TripCreated vincula la
-    solicitud de M5 con el viaje de M6 (la calificación de M6 encuentra la oferta por ese vínculo). Detalle en
-    contracts/dependencies/m6-rating-context.openapi.yaml. No cambia ninguna operación HTTP.
-    Errores de estas operaciones: application/problem+json (AGENTS.md) con codigo y mensaje (esquema Error del contrato).
+    Especificación OpenAPI de M3 (RF-3.1 a RF-3.7 del TPI 2026). Incluye las rutas internas `/api/v1/drivers/...` y
+    todas las operaciones del contrato común `contracts/reference/m3-contrato-3.0.1.yaml` (versión 3.0.1):
+    `POST /api/v1/conductores`, `GET /api/v1/conductores`, `GET /api/v1/conductores/{id_conductor}`,
+    `/habilitacion`, `/documentacion`, `/vehiculos`, `/vehiculos/{id_vehiculo}/tipos-servicio`,
+    `/vehiculos/{id_vehiculo}/documentacion`, `/vehiculos/{id_vehiculo}/habilitacion`,
+    `GET/PATCH /api/v1/conductores/{id_conductor}/estado`, `GET /api/v1/conductores/{id_conductor}/ubicacion`,
+    `GET /api/v1/conductores/{id_conductor}/solicitudes`, `POST /api/v1/solicitudes/ofertas/lotes`,
+    `POST /api/v1/conductores/{id_conductor}/calificaciones` y
+    `POST /api/v1/conductores/{id_conductor}/calificaciones-cliente`.
+    Errores de las operaciones del contrato: `application/problem+json` (RFC 9457) con `codigo` y `mensaje`.
 servers:
   - url: 'http://localhost:3003'
     description: Ejemplo local; reemplazar en el entorno integrador. HTTPS al publicar.
@@ -47,7 +30,7 @@ tags:
   - name: Availability
   - name: Integration
   - name: Ratings
-  - name: Contrato común M3 2.0.0
+  - name: Contrato común M3 3.0.1
   - name: Health
 security:
   - bearerAuth: []
@@ -838,14 +821,14 @@ paths:
       - {$ref: '#/components/parameters/IdConductor'}
     get:
       operationId: obtenerEstadoConductor
-      summary: Estado operativo del conductor (contrato común M3 2.0.0)
+      summary: Estado operativo del conductor (contrato común M3 3.0.1)
       description: >-
         Lo consulta M4 al validar un candidato y M5 para obtener id_vehiculo_activo. DESCONECTADO sin intención o con
         connected=false; OCUPADO desde que M5 confirmó una aceptación hasta que el conductor pide otro estado (PATCH);
         DISPONIBLE si pidió recibir viajes y en este momento tiene habilitación APROBADA y vehículo activo APROBADA (regla
         del contrato, desde 0.5.0 sin exigir documentos vigentes); CONECTADO en los demás casos. No depende de la
         confirmación de M4 (APPLIED): informa lo que M3 sabe del conductor.
-      tags: [Contrato común M3 2.0.0]
+      tags: [Contrato común M3 3.0.1]
       x-allowed-human-roles: [Conductor (propio), Operador, Administrador]
       x-required-service-roles: [SERVICIO, ubicacion-be, solicitud-be, viajes-be, 'SCOPE_m3:drivers:read']
       responses:
@@ -867,21 +850,19 @@ paths:
 
     patch:
       operationId: actualizarEstadoConductor
-      summary: Actualizar el estado del conductor (contrato común M3 2.0.0)
+      summary: Actualizar el estado del conductor (contrato común M3 3.0.1)
       description: >-
-        Conserva los estados del contrato común. DESCONECTADO y CONECTADO siempre (también desde OCUPADO); DISPONIBLE exige
-        habilitación APROBADA, vehículo activo APROBADA y licencia, seguro y cédula aprobados y vigentes,
-        con servicio compatible. Si falta la habilitación o el vehículo, responde 422
-        CONDUCTOR_NO_HABILITADO; OCUPADO no se puede pedir. id_vehiculo_activo null quita el vehículo (DISPONIBLE pasa a
-        CONECTADO); si no viene, se conserva. latitud y longitud juntas se guardan con la hora del servidor. Cada cambio
-        sube la versión del conductor (ETag) y se avisa a M4 con PUT /estado-operativo (M4 G03 1.0.0).
-      tags: [Contrato común M3 2.0.0]
+        Estados del contrato común: DESCONECTADO, CONECTADO, DISPONIBLE y OCUPADO. OCUPADO se acepta si está DISPONIBLE
+        (si ya está OCUPADO responde 200 sin cambios; desde DESCONECTADO o CONECTADO responde 409 TRANSICION_INVALIDA).
+        DISPONIBLE exige habilitación APROBADA, vehículo activo APROBADA y documentación vigente.
+        id_vehiculo_activo null quita el vehículo (DISPONIBLE pasa a CONECTADO); si no viene, se conserva.
+      tags: [Contrato común M3 3.0.1]
       x-allowed-human-roles: [Conductor (propio), Operador, Administrador]
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: 'reference/m3-contrato-2.0.0.yaml#/components/schemas/EstadoConductorRequest'}
+            schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/EstadoConductorRequest'}
       responses:
         '200':
           description: Estado actualizado.
@@ -894,6 +875,7 @@ paths:
         '401': {$ref: '#/components/responses/Error401'}
         '403': {$ref: '#/components/responses/ErrorContrato'}
         '404': {$ref: '#/components/responses/ErrorContrato'}
+        '409': {$ref: '#/components/responses/ErrorContrato'}
         '422': {$ref: '#/components/responses/ErrorContrato'}
 
   /api/v1/conductores/{id_conductor}/ubicacion:
@@ -901,11 +883,11 @@ paths:
       - {$ref: '#/components/parameters/IdConductor'}
     get:
       operationId: obtenerUbicacionConductor
-      summary: Última ubicación registrada (contrato común M3 2.0.0)
+      summary: Última ubicación registrada (contrato común M3 3.0.1)
       description: >-
-        Última posición conocida por M3 (simulador de ubicación). Sin ubicación todavía, responde 200 con latitud,
-        longitud y fecha_act_ubic en null: ubicación desconocida, nunca (0, 0). No aplica vencimiento.
-      tags: [Contrato común M3 2.0.0]
+        Última posición conocida por M3. Sin ubicación todavía, responde 200 con latitud, longitud y fecha_act_ubic en
+        null.
+      tags: [Contrato común M3 3.0.1]
       x-allowed-human-roles: [Conductor (propio), Operador, Administrador]
       x-required-service-roles: [SERVICIO, ubicacion-be, solicitud-be, viajes-be, 'SCOPE_m3:drivers:read']
       responses:
@@ -918,18 +900,56 @@ paths:
         '403': {$ref: '#/components/responses/ErrorContrato'}
         '404': {$ref: '#/components/responses/ErrorContrato'}
 
+  /api/v1/conductores/{id_conductor}/vehiculos:
+    parameters:
+      - {$ref: '#/components/parameters/IdConductor'}
+    post:
+      operationId: crearVehiculo
+      summary: Registrar vehículo (contrato común M3 3.0.1)
+      tags: [Contrato común M3 3.0.1]
+      x-allowed-human-roles: [Conductor (propio), Operador, Administrador]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/VehiculoCreate'}
+      responses:
+        '201':
+          description: Vehículo registrado.
+          content:
+            application/json:
+              schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/Vehiculo'}
+        '400': {$ref: '#/components/responses/ErrorContrato'}
+        '401': {$ref: '#/components/responses/Error401'}
+        '403': {$ref: '#/components/responses/ErrorContrato'}
+        '404': {$ref: '#/components/responses/ErrorContrato'}
+        '409': {$ref: '#/components/responses/ErrorContrato'}
+        '422': {$ref: '#/components/responses/ErrorContrato'}
+    get:
+      operationId: listarVehiculos
+      summary: Listar vehículos del conductor (contrato común M3 3.0.1)
+      tags: [Contrato común M3 3.0.1]
+      x-allowed-human-roles: [Conductor (propio), Operador, Administrador]
+      x-required-service-roles: [SERVICIO, ubicacion-be, solicitud-be, viajes-be, 'SCOPE_m3:drivers:read']
+      responses:
+        '200':
+          description: Lista de vehículos.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/VehiculoResumen'}}
+        '400': {$ref: '#/components/responses/ErrorContrato'}
+        '401': {$ref: '#/components/responses/Error401'}
+        '403': {$ref: '#/components/responses/ErrorContrato'}
+        '404': {$ref: '#/components/responses/ErrorContrato'}
+
   /api/v1/conductores/{id_conductor}/vehiculos/{id_vehiculo}:
     parameters:
       - {$ref: '#/components/parameters/IdConductor'}
       - {$ref: '#/components/parameters/IdVehiculo'}
     get:
       operationId: obtenerVehiculoContrato
-      summary: Vehículo del conductor (contrato común M3 2.0.0)
-      description: >-
-        M4 lo usa con id_vehiculo_activo para comprobar tipo y habilitación. tipos_serv se deriva de las categorías del
-        vehículo (DELIVERY → ENVIOS; STANDARD, PREMIUM y PETS → PASAJEROS) y habilitado refleja la habilitación del
-        vehículo. documentos trae la revisión actual de seguro (SEGURO) y cédula (CEDULA_VERDE).
-      tags: [Contrato común M3 2.0.0]
+      summary: Vehículo del conductor (contrato común M3 3.0.1)
+      tags: [Contrato común M3 3.0.1]
       x-allowed-human-roles: [Conductor (propio), Operador, Administrador]
       x-required-service-roles: [SERVICIO, ubicacion-be, solicitud-be, viajes-be, 'SCOPE_m3:drivers:read']
       responses:
@@ -942,15 +962,105 @@ paths:
         '403': {$ref: '#/components/responses/ErrorContrato'}
         '404': {$ref: '#/components/responses/ErrorContrato'}
 
+  /api/v1/conductores/{id_conductor}/vehiculos/{id_vehiculo}/tipos-servicio:
+    parameters:
+      - {$ref: '#/components/parameters/IdConductor'}
+      - {$ref: '#/components/parameters/IdVehiculo'}
+    get:
+      operationId: listarTiposServicioVehiculo
+      summary: Tipos de servicio del vehículo (contrato común M3 3.0.1)
+      tags: [Contrato común M3 3.0.1]
+      x-allowed-human-roles: [Conductor (propio), Operador, Administrador]
+      x-required-service-roles: [SERVICIO, ubicacion-be, solicitud-be, viajes-be, 'SCOPE_m3:drivers:read']
+      responses:
+        '200':
+          description: Tipos de servicio y su habilitación.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/TipoServicioHabilitado'}}
+        '401': {$ref: '#/components/responses/Error401'}
+        '403': {$ref: '#/components/responses/ErrorContrato'}
+        '404': {$ref: '#/components/responses/ErrorContrato'}
+
+  /api/v1/conductores/{id_conductor}/vehiculos/{id_vehiculo}/documentacion:
+    parameters:
+      - {$ref: '#/components/parameters/IdConductor'}
+      - {$ref: '#/components/parameters/IdVehiculo'}
+    post:
+      operationId: crearDocumentacionVehiculo
+      summary: Registrar documentación del vehículo (contrato común M3 3.0.1)
+      tags: [Contrato común M3 3.0.1]
+      x-allowed-human-roles: [Conductor (propio), Operador, Administrador]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/DocumentoVehiculoCreate'}
+      responses:
+        '201':
+          description: Documento registrado.
+          content:
+            application/json:
+              schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/DocumentoVehiculo'}
+        '400': {$ref: '#/components/responses/ErrorContrato'}
+        '401': {$ref: '#/components/responses/Error401'}
+        '403': {$ref: '#/components/responses/ErrorContrato'}
+        '404': {$ref: '#/components/responses/ErrorContrato'}
+        '422': {$ref: '#/components/responses/ErrorContrato'}
+
+  /api/v1/conductores/{id_conductor}/vehiculos/{id_vehiculo}/habilitacion:
+    parameters:
+      - {$ref: '#/components/parameters/IdConductor'}
+      - {$ref: '#/components/parameters/IdVehiculo'}
+    post:
+      operationId: accionHabilitacionVehiculo
+      summary: Aprobar, observar, suspender o rechazar vehículo (contrato común M3 3.0.1)
+      tags: [Contrato común M3 3.0.1]
+      x-allowed-human-roles: [Operador, Administrador]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/HabilitacionAccionRequest'}
+      responses:
+        '200':
+          description: Acción aplicada.
+          content:
+            application/json:
+              schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/HabilitacionVehiculoEventos'}
+        '400': {$ref: '#/components/responses/ErrorContrato'}
+        '401': {$ref: '#/components/responses/Error401'}
+        '403': {$ref: '#/components/responses/ErrorContrato'}
+        '404': {$ref: '#/components/responses/ErrorContrato'}
+        '409': {$ref: '#/components/responses/ErrorContrato'}
+        '422': {$ref: '#/components/responses/ErrorContrato'}
+
   /api/v1/conductores:
+    post:
+      operationId: crearConductor
+      summary: Crear conductor (contrato común M3 3.0.1)
+      tags: [Contrato común M3 3.0.1]
+      x-allowed-human-roles: [Conductor, Operador, Administrador]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/ConductorCreate'}
+      responses:
+        '201':
+          description: Conductor creado.
+          content:
+            application/json:
+              schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/Conductor'}
+        '400': {$ref: '#/components/responses/ErrorContrato'}
+        '401': {$ref: '#/components/responses/Error401'}
+        '403': {$ref: '#/components/responses/ErrorContrato'}
+        '409': {$ref: '#/components/responses/ErrorContrato'}
+        '422': {$ref: '#/components/responses/ErrorContrato'}
     get:
       operationId: listarConductores
-      summary: Listar conductores con filtros (contrato común M3 2.0.0)
-      description: >-
-        Operador y servicio. Filtros estado, habilitado, tipo_vehiculo y tipo_servicio combinados con "y" (tipo_servicio:
-        al menos un vehículo APROBADA con ese servicio; un vehículo sin categorías no ofrece ninguno). latitud y longitud
-        se validan pero no filtran. El parámetro disponible responde 400. Datos personales faltantes salen como null.
-      tags: [Contrato común M3 2.0.0]
+      summary: Listar conductores con filtros (contrato común M3 3.0.1)
+      tags: [Contrato común M3 3.0.1]
       x-allowed-human-roles: [Operador, Administrador]
       x-required-service-roles: [SERVICIO, ubicacion-be, solicitud-be, viajes-be, 'SCOPE_m3:drivers:read']
       responses:
@@ -958,7 +1068,7 @@ paths:
           description: Lista de conductores.
           content:
             application/json:
-              schema: {type: array, items: {$ref: 'reference/m3-contrato-2.0.0.yaml#/components/schemas/ConductorConUbicacion'}}
+              schema: {type: array, items: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/ConductorConUbicacion'}}
         '400': {$ref: '#/components/responses/ErrorContrato'}
         '401': {$ref: '#/components/responses/Error401'}
         '403': {$ref: '#/components/responses/ErrorContrato'}
@@ -968,8 +1078,8 @@ paths:
       - {$ref: '#/components/parameters/IdConductor'}
     get:
       operationId: obtenerConductor
-      summary: Obtener conductor (contrato común M3 2.0.0)
-      tags: [Contrato común M3 2.0.0]
+      summary: Obtener conductor (contrato común M3 3.0.1)
+      tags: [Contrato común M3 3.0.1]
       x-allowed-human-roles: [Conductor (propio), Operador, Administrador]
       x-required-service-roles: [SERVICIO, ubicacion-be, solicitud-be, viajes-be, 'SCOPE_m3:drivers:read']
       responses:
@@ -977,146 +1087,168 @@ paths:
           description: Conductor encontrado.
           content:
             application/json:
-              schema: {$ref: 'reference/m3-contrato-2.0.0.yaml#/components/schemas/ConductorConUbicacion'}
+              schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/ConductorConUbicacion'}
         '401': {$ref: '#/components/responses/Error401'}
         '403': {$ref: '#/components/responses/ErrorContrato'}
         '404': {$ref: '#/components/responses/ErrorContrato'}
+
+  /api/v1/conductores/{id_conductor}/habilitacion:
+    parameters:
+      - {$ref: '#/components/parameters/IdConductor'}
+    get:
+      operationId: obtenerHabilitacionConductor
+      summary: Consultar habilitación del conductor (contrato común M3 3.0.1)
+      tags: [Contrato común M3 3.0.1]
+      x-allowed-human-roles: [Conductor (propio), Operador, Administrador]
+      responses:
+        '200':
+          description: Estado e historial.
+          content:
+            application/json:
+              schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/HabilitacionResumen'}
+        '401': {$ref: '#/components/responses/Error401'}
+        '403': {$ref: '#/components/responses/ErrorContrato'}
+        '404': {$ref: '#/components/responses/ErrorContrato'}
+    post:
+      operationId: accionHabilitacionConductor
+      summary: Aprobar, observar, suspender o rechazar conductor (contrato común M3 3.0.1)
+      tags: [Contrato común M3 3.0.1]
+      x-allowed-human-roles: [Operador, Administrador]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/HabilitacionAccionRequest'}
+      responses:
+        '200':
+          description: Acción aplicada.
+          content:
+            application/json:
+              schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/HabilitacionEventos'}
+        '400': {$ref: '#/components/responses/ErrorContrato'}
+        '401': {$ref: '#/components/responses/Error401'}
+        '403': {$ref: '#/components/responses/ErrorContrato'}
+        '404': {$ref: '#/components/responses/ErrorContrato'}
+        '409': {$ref: '#/components/responses/ErrorContrato'}
+        '422': {$ref: '#/components/responses/ErrorContrato'}
+
+  /api/v1/conductores/{id_conductor}/documentacion:
+    parameters:
+      - {$ref: '#/components/parameters/IdConductor'}
+    post:
+      operationId: crearDocumentacionConductor
+      summary: Registrar documentación del conductor (contrato común M3 3.0.1)
+      tags: [Contrato común M3 3.0.1]
+      x-allowed-human-roles: [Conductor (propio), Operador, Administrador]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/DocumentoConductorCreate'}
+      responses:
+        '201':
+          description: Documento registrado.
+          content:
+            application/json:
+              schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/DocumentoConductor'}
+        '400': {$ref: '#/components/responses/ErrorContrato'}
+        '401': {$ref: '#/components/responses/Error401'}
+        '403': {$ref: '#/components/responses/ErrorContrato'}
+        '404': {$ref: '#/components/responses/ErrorContrato'}
+        '422': {$ref: '#/components/responses/ErrorContrato'}
 
   /api/v1/conductores/{id_conductor}/solicitudes:
     parameters:
       - {$ref: '#/components/parameters/IdConductor'}
     get:
       operationId: listarSolicitudesConductor
-      summary: Listar solicitudes del conductor (contrato común M3 2.0.0)
-      description: Una PENDIENTE cuyo vence_en pasó se informa y se guarda como VENCIDA. Filtro opcional estado.
-      tags: [Contrato común M3 2.0.0]
+      summary: Listar solicitudes del conductor (contrato común M3 3.0.1)
+      description: Una PENDIENTE cuyo vence_en pasó se informa y se guarda como VENCIDA. Filtro opcional estado (PENDIENTE o VENCIDA).
+      tags: [Contrato común M3 3.0.1]
       x-allowed-human-roles: [Conductor (propio), Operador, Administrador]
       responses:
         '200':
           description: Solicitudes del conductor.
           content:
             application/json:
-              schema: {type: array, items: {$ref: 'reference/m3-contrato-2.0.0.yaml#/components/schemas/Solicitud'}}
+              schema: {type: array, items: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/Solicitud'}}
         '400': {$ref: '#/components/responses/ErrorContrato'}
         '401': {$ref: '#/components/responses/Error401'}
         '403': {$ref: '#/components/responses/ErrorContrato'}
         '404': {$ref: '#/components/responses/ErrorContrato'}
-    post:
-      operationId: crearSolicitudConductor
-      summary: Recibir una oferta de M5 para un conductor (contrato común M3 2.0.0)
-      description: >-
-        Guarda la oferta PENDIENTE. El conductor debe estar DISPONIBLE (si no, 422 CONDUCTOR_NO_HABILITADO). Un reenvío
-        idéntico responde 201 con la existente; mismo id_solicitud_m5 o id_viaje con otros datos, 409 SOLICITUD_DUPLICADA.
-      tags: [Contrato común M3 2.0.0]
-      x-required-service-roles: [SERVICIO, solicitud-be]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: 'reference/m3-contrato-2.0.0.yaml#/components/schemas/SolicitudCreate'}
-      responses:
-        '201':
-          description: Oferta registrada.
-          content:
-            application/json:
-              schema: {$ref: 'reference/m3-contrato-2.0.0.yaml#/components/schemas/Solicitud'}
-        '400': {$ref: '#/components/responses/ErrorContrato'}
-        '401': {$ref: '#/components/responses/Error401'}
-        '403': {$ref: '#/components/responses/ErrorContrato'}
-        '404': {$ref: '#/components/responses/ErrorContrato'}
-        '409': {$ref: '#/components/responses/ErrorContrato'}
-        '422': {$ref: '#/components/responses/ErrorContrato'}
 
   /api/v1/solicitudes/ofertas/lotes:
     post:
-      operationId: recibirLoteOfertasM5
-      summary: Recibir un lote de ofertas de M5 (acuerdo M3–M5 del 29/11/2026)
-      description: >-
-        NO está en el contrato común M3 2.0.0: es la ruta acordada con M5 Grupo 04 el 29/11/2026, con aval de la cátedra y
-        OK del Grupo 15, para recibir el LoteOfertasM3 de M5 1.5.3 (un lote por solicitud). Cada oferta se guarda como una
-        Solicitud del contrato: id_solicitud_m5 = oferta_id, id_viaje = null (M5 todavía no creó el viaje en M6),
-        tipo_servicio = PASAJEROS (M5 confirmó que sólo despacha pasajeros) y se conserva el solicitud_id de M5, que hace
-        falta para confirmar la aceptación. Se deduplica por oferta_id. Un conductor inexistente o que ya no está DISPONIBLE
-        se omite sin fallar el lote (confirmado por M5). Un oferta_id repetido con otros datos responde 409 y no guarda nada.
-      tags: [Acuerdo M3–M5]
+      operationId: recibirOfertas
+      summary: Recibir las ofertas de una solicitud desde M5 (contrato común M3 3.0.1)
+      tags: [Contrato común M3 3.0.1]
       x-required-service-roles: [SERVICIO, solicitud-be]
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: 'reference/m5-1.5.3.yml#/components/schemas/LoteOfertasM3'}
+            schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/LoteOfertas'}
       responses:
         '200':
-          description: Lote recibido.
+          description: Ofertas recibidas.
           content:
             application/json:
-              schema:
-                type: object
-                required: [ofertas_registradas, ofertas_omitidas]
-                properties:
-                  ofertas_registradas: {type: integer, minimum: 0}
-                  ofertas_omitidas: {type: array, items: {type: string, format: uuid}}
-        '400': {$ref: '#/components/responses/ErrorContrato'}
-        '401': {$ref: '#/components/responses/Error401'}
-        '403': {$ref: '#/components/responses/ErrorContrato'}
-        '409': {$ref: '#/components/responses/ErrorContrato'}
-        '422': {$ref: '#/components/responses/ErrorContrato'}
-
-  /api/v1/solicitudes/{id_solicitud}:
-    parameters:
-      - {name: id_solicitud, in: path, required: true, schema: {type: string, format: uuid}}
-    post:
-      operationId: responderSolicitud
-      summary: Aceptar o rechazar una solicitud (contrato común M3 2.0.0)
-      description: >-
-        RECHAZADO se guarda sin consultar a M5. ACEPTADO se confirma con M5 1.5.3 (POST /api/v1/ofertas/{oferta_id}/responder
-        con solicitud_id, oferta_id, conductor_id y respuesta=aceptado) con un límite de 2 s: con el OK el conductor pasa a
-        OCUPADO y M4 recibe available=false; si M5 no valida, 409 TRANSICION_INVALIDA; si no responde o falla, 502
-        M5_NO_DISPONIBLE. Ante cualquier falla la oferta sigue PENDIENTE. Vencida, 410 SOLICITUD_VENCIDA.
-      tags: [Contrato común M3 2.0.0]
-      x-allowed-human-roles: [Conductor (dueño de la solicitud)]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: 'reference/m3-contrato-2.0.0.yaml#/components/schemas/RespuestaSolicitudRequest'}
-      responses:
-        '200':
-          description: Respuesta registrada.
-          content:
-            application/json:
-              schema: {$ref: 'reference/m3-contrato-2.0.0.yaml#/components/schemas/Solicitud'}
+              schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/ResultadoLoteOfertas'}
         '400': {$ref: '#/components/responses/ErrorContrato'}
         '401': {$ref: '#/components/responses/Error401'}
         '403': {$ref: '#/components/responses/ErrorContrato'}
         '404': {$ref: '#/components/responses/ErrorContrato'}
         '409': {$ref: '#/components/responses/ErrorContrato'}
-        '410': {$ref: '#/components/responses/ErrorContrato'}
-        '502': {$ref: '#/components/responses/ErrorContrato'}
+        '422': {$ref: '#/components/responses/ErrorContrato'}
 
   /api/v1/conductores/{id_conductor}/calificaciones:
     parameters:
       - {$ref: '#/components/parameters/IdConductor'}
     post:
       operationId: calificarConductor
-      summary: Registrar la calificación del pasajero al conductor (contrato común M3 2.0.0)
+      summary: Registrar la calificación hacia el conductor (contrato común M3 3.0.1)
       description: >-
-        La invoca M6 (servicio). Exige una oferta ACEPTADO del conductor para ese id_viaje; como las ofertas por lote llegan
-        sin viaje, también se reconoce el solicitud_id de M5 (requestId en M6). Puntaje fuera de 1..5, 422 DATOS_INVALIDOS;
-        mismo viaje con otro puntaje, 409 CALIFICACION_DUPLICADA; reenvío idéntico, 201 con la existente.
-      tags: [Contrato común M3 2.0.0]
-      x-required-service-roles: [SERVICIO, ubicacion-be, solicitud-be, viajes-be]
+        La invoca M2 (rol servicio). Puntaje fuera de 1..5, 422 DATOS_INVALIDOS; mismo viaje con otro puntaje, 409
+        CALIFICACION_DUPLICADA; reenvío idéntico, 201 con la existente.
+      tags: [Contrato común M3 3.0.1]
+      x-required-service-roles: [SERVICIO, clientes-be, ubicacion-be, solicitud-be, viajes-be]
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: 'reference/m3-contrato-2.0.0.yaml#/components/schemas/CalificacionConductorRequest'}
+            schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/CalificacionConductorRequest'}
       responses:
         '201':
           description: Calificación registrada.
           content:
             application/json:
-              schema: {$ref: 'reference/m3-contrato-2.0.0.yaml#/components/schemas/CalificacionConductor'}
+              schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/CalificacionConductor'}
+        '400': {$ref: '#/components/responses/ErrorContrato'}
+        '401': {$ref: '#/components/responses/Error401'}
+        '403': {$ref: '#/components/responses/ErrorContrato'}
+        '404': {$ref: '#/components/responses/ErrorContrato'}
+        '409': {$ref: '#/components/responses/ErrorContrato'}
+        '422': {$ref: '#/components/responses/ErrorContrato'}
+
+  /api/v1/conductores/{id_conductor}/calificaciones-cliente:
+    parameters:
+      - {$ref: '#/components/parameters/IdConductor'}
+    post:
+      operationId: calificarCliente
+      summary: Registrar la calificación del conductor hacia el cliente (contrato común M3 3.0.1)
+      tags: [Contrato común M3 3.0.1]
+      x-allowed-human-roles: [Conductor (propio), Operador, Administrador]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/CalificacionClienteRequest'}
+      responses:
+        '201':
+          description: Calificación registrada.
+          content:
+            application/json:
+              schema: {$ref: 'reference/m3-contrato-3.0.1.yaml#/components/schemas/CalificacionCliente'}
         '400': {$ref: '#/components/responses/ErrorContrato'}
         '401': {$ref: '#/components/responses/Error401'}
         '403': {$ref: '#/components/responses/ErrorContrato'}
@@ -1885,7 +2017,7 @@ components:
             type: object
             properties:
               id_vehiculo: {type: string, format: uuid}
-              tipo: {type: string, enum: [SEGURO, CEDULA_VERDE]}
+              tipo: {type: string, enum: [SEGURO, CEDULA_VERDE, VTV]}
               numero: {type: string}
               entidad_emisora: {type: string, nullable: true}
               fecha_emision: {type: string, format: date}

@@ -125,18 +125,18 @@ public class DriverStateContractController {
     }
 
     /** STANDARD, PREMIUM y PETS transportan pasajeros; DELIVERY corresponde a envíos. */
-    static List<TipoServicioHabilitado> serviceTypes(Set<String> categories, boolean approved) {
+    public static List<TipoServicioHabilitado> serviceTypes(Set<String> categories, boolean approved) {
         if (categories == null) return List.of();
         var types = new LinkedHashSet<String>();
         for (String category : categories) types.add("DELIVERY".equals(category) ? "ENVIOS" : "PASAJEROS");
         return types.stream().map(type -> new TipoServicioHabilitado(type, approved)).toList();
     }
 
-    /** Tipos de documento del vehículo en el contrato. M3 no tiene VTV; cualquier otro tipo no se lista. */
-    private static final Map<DocumentType, String> VEHICLE_DOCUMENT = Map.of(
-            DocumentType.INSURANCE, "SEGURO", DocumentType.VEHICLE_REGISTRATION, "CEDULA_VERDE");
+    /** Tipos de documento del vehículo en el contrato; cualquier otro tipo no se lista. */
+    private static final Map<DocumentType, String> VEHICLE_DOCUMENT =
+            ar.edu.utn.frre.m3.adapter.rest.contract.ContractMappings.VEHICLE_DOCUMENT;
 
-    private static DocumentoVehiculo document(Document d, Instant now) {
+    public static DocumentoVehiculo document(Document d, Instant now) {
         return new DocumentoVehiculo(d.getVehicleId(), VEHICLE_DOCUMENT.get(d.getDocumentType()), d.getDocumentNumber(), d.getIssuingEntity(),
                 ar.edu.utn.frre.m3.adapter.rest.contract.ContractMappings.fecha(d.getIssuedAt()),
                 ar.edu.utn.frre.m3.adapter.rest.contract.ContractMappings.fecha(d.getValidUntil()),

@@ -29,7 +29,7 @@ public class DocumentJpaEntity {
     @Column(name = "document_number", nullable = false, length = 80)
     private String documentNumber;
 
-    @Column(name = "issuing_entity", length = 100)
+    @Column(name = "issuing_entity", length = 255)
     private String issuingEntity;
 
     @Column(name = "issued_at", nullable = false)
@@ -38,8 +38,11 @@ public class DocumentJpaEntity {
     @Column(name = "valid_until", nullable = false)
     private Instant validUntil;
 
-    @Column(name = "storage_reference", length = 200)
+    @Column(name = "storage_reference", length = 500)
     private String storageReference;
+
+    @Column(name = "categoria", length = 10)
+    private String categoria;
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "document_service_types", joinColumns = @JoinColumn(name = "document_id"))
@@ -135,4 +138,6 @@ public class DocumentJpaEntity {
     public void setReviewedBy(String reviewedBy) { this.reviewedBy = reviewedBy; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+    public String getCategoria() { return categoria; }
+    public void setCategoria(String categoria) { this.categoria = categoria; }
 }

@@ -39,7 +39,14 @@ class WorkspaceFlowTest {
     @Test void publicEntryStartsTheM1LoginFlow() throws Exception {
         mvc.perform(get("/"))
             .andExpect(status().isOk()).andExpect(view().name("access"))
-            .andExpect(content().string(containsString("Ingresar con M1")))
+            .andExpect(content().string(containsString("href=\"/ingresar\"")))
+            .andExpect(model().attributeExists("modules"))
+            .andExpect(content().string(containsString("HERRAMIENTAS DEL ENTORNO")))
+            .andExpect(content().string(containsString("Ubicación y disponibilidad")));
+        mvc.perform(get("/ingresar"))
+            .andExpect(status().isOk()).andExpect(view().name("module-select"))
+            .andExpect(content().string(containsString("¿A qué módulo querés ingresar?")))
+            .andExpect(content().string(containsString("Ingresar a M3")))
             .andExpect(content().string(containsString("/login/m1")));
         mvc.perform(get("/login/m1"))
             .andExpect(status().isOk()).andExpect(content().string(containsString("M1 no está iniciado")));

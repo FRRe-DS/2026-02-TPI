@@ -74,9 +74,11 @@ class DriverRatingServiceTest {
         assertTrue(ratings.rows.isEmpty());
     }
 
-    @Test @DisplayName("Viaje sin oferta aceptada de Ana: 404")
-    void tripWithoutAcceptedOfferIsNotFound() {
-        assertThrows(NoSuchElementException.class, () -> service.rate(ana, UUID.randomUUID(), 5));
+    @Test @DisplayName("Contrato 3.0.1 · Viaje sin oferta previa igual se califica si el conductor existe")
+    void anyTripForExistingDriverIsRatedWithoutCheckingOffer() {
+        CalificacionConductor rated = service.rate(ana, UUID.randomUUID(), 5);
+        assertEquals(ana, rated.idConductor());
+        assertEquals(5, rated.puntaje());
     }
 
     @Test @DisplayName("Conductor inexistente: 404 de conductor")

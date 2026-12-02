@@ -75,7 +75,16 @@ app:
     mock-subject: ${APP_SECURITY_MOCK_SUBJECT:}
     issuer: ${OIDC_ISSUER:}
     jwks-uri: ${OIDC_JWKS_URI:}
-    audience: ${OIDC_AUDIENCE:account}
+    # Empty by default: ds-2026-realm service tokens carry no "aud". Set OIDC_AUDIENCE to enforce one.
+    audience: ${OIDC_AUDIENCE:}
+  # Module portal on the landing page: browser links and health URLs that M3 checks (inside Docker they differ).
+  modules:
+    m1-console-url: ${M1_CONSOLE_URL:http://localhost:8080/admin/}
+    m1-account-url: ${M1_ACCOUNT_URL:${OIDC_ISSUER:http://localhost:8080/realms/ds-2026-realm}/account/}
+    m1-health-url: ${M1_HEALTH_URL:${OIDC_JWKS_URI:}}
+    m4-docs-url: ${M4_DOCS_URL:http://localhost:8004/docs}
+    m4-health-url: ${M4_HEALTH_URL:${M4_BASE_URL:http://localhost:4004}/health/ready}
+    check-timeout-ms: ${MODULES_CHECK_TIMEOUT_MS:800}
 
 # Actuator y Monitoreo
 management:

@@ -159,6 +159,7 @@ public record OperatorReviewViewModel(
             case LICENSE -> "Licencia de conducir";
             case INSURANCE -> "Seguro";
             case VEHICLE_REGISTRATION -> "Documentación del vehículo";
+            case VTV -> "VTV";
         };
     }
 

@@ -46,7 +46,7 @@ public class DriverJpaEntity {
     @Column(name = "phone", length = 50)
     private String phone;
 
-    @Column(name = "email", length = 150)
+    @Column(name = "email", length = 255)
     private String email;
 
     @Column(name = "version", nullable = false)

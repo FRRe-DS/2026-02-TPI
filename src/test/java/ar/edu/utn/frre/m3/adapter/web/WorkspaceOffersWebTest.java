@@ -75,6 +75,7 @@ class WorkspaceOffersWebTest {
     @Autowired SpringDataVehicleRepository vehicles;
     @Autowired EntityManager entities;
     @Autowired ar.edu.utn.frre.m3.application.port.DocumentRepository documents;
+    @Autowired ar.edu.utn.frre.m3.application.solicitud.SolicitudRepository offers;
     @MockBean ServiceTokenProvider tokens;
 
     UUID ana, car, offer;
@@ -91,14 +92,13 @@ class WorkspaceOffersWebTest {
         mvc.perform(patch("/api/v1/conductores/" + ana + "/estado").with(user(subject)).contentType("application/json")
                 .content("{\"estado\":\"DISPONIBLE\",\"id_vehiculo_activo\":\"" + car + "\"}")).andExpect(status().isOk());
         entities.flush();
-        String vence = now.plusSeconds(60).truncatedTo(ChronoUnit.MILLIS).toString();
-        String json = mvc.perform(post("/api/v1/conductores/" + ana + "/solicitudes").contentType("application/json").content("""
-                {"id_solicitud_m5":"%s","id_viaje":"%s","tipo_servicio":"PASAJEROS",
-                 "origen":{"latitud":-27.4511,"longitud":-58.9867,"direccion":"Av. 9 de Julio 500"},
-                 "destino":{"latitud":-27.4698,"longitud":-58.8306,"direccion":"Av. Sarmiento 1200"},"vence_en":"%s"}"""
-                .formatted(UUID.randomUUID(), UUID.randomUUID(), vence))).andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-        offer = UUID.fromString(new ObjectMapper().readTree(json).get("id").asText());
+        offer = UUID.randomUUID();
+        var origen = new ar.edu.utn.frre.m3.application.solicitud.PuntoViaje(-27.4511, -58.9867, "Av. 9 de Julio 500");
+        var destino = new ar.edu.utn.frre.m3.application.solicitud.PuntoViaje(-27.4698, -58.8306, "Av. Sarmiento 1200");
+        offers.insert(new ar.edu.utn.frre.m3.application.solicitud.Solicitud(
+                offer, ana, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "PASAJEROS",
+                origen, destino, ar.edu.utn.frre.m3.application.solicitud.EstadoSolicitud.PENDIENTE,
+                now.plusSeconds(60).truncatedTo(ChronoUnit.MILLIS), null, null, now, 0, "AUTO"));
         entities.flush();
     }
 
@@ -115,12 +115,12 @@ class WorkspaceOffersWebTest {
                 .andExpect(content().string(containsString("Av. Sarmiento 1200")));
     }
 
-    @Test @DisplayName("Aceptar desde la web confirma con M5 y deja a Ana OCUPADA, igual que la API")
+    @Test @DisplayName("Aceptar desde la web confirma con M5 y deja a Ana OCUPADA")
     void acceptingFromTheWebUsesTheSameRules() throws Exception {
         mvc.perform(post("/ui/offers/" + offer + "/decision").with(user(subject).roles("DRIVER")).with(csrf()).param("decision", "ACEPTADO"))
                 .andExpect(status().is3xxRedirection());
         entities.flush();
-        mvc.perform(get("/api/v1/conductores/" + ana + "/solicitudes").with(user(subject))).andExpect(jsonPath("$[0].estado").value("ACEPTADO"));
+        assertEquals(ar.edu.utn.frre.m3.application.solicitud.EstadoSolicitud.ACEPTADO, offers.findById(offer).orElseThrow().estado());
         assertEquals("OCUPADO", estadoDeAna());
     }
 
@@ -129,7 +129,7 @@ class WorkspaceOffersWebTest {
         mvc.perform(post("/ui/offers/" + offer + "/decision").with(user(subject).roles("DRIVER")).with(csrf()).param("decision", "RECHAZADO"))
                 .andExpect(status().is3xxRedirection());
         entities.flush();
-        mvc.perform(get("/api/v1/conductores/" + ana + "/solicitudes").with(user(subject))).andExpect(jsonPath("$[0].estado").value("RECHAZADO"));
+        assertEquals(ar.edu.utn.frre.m3.application.solicitud.EstadoSolicitud.RECHAZADO, offers.findById(offer).orElseThrow().estado());
     }
 
     @Test @DisplayName("/ui/trip muestra la oferta aceptada y 'Quedar disponible', sin 'Iniciar' ni 'Finalizar'")

@@ -48,6 +48,11 @@ public class VehiclePersistenceAdapter implements VehicleRepository {
     }
 
     @Override
+    public boolean existsByPlateIgnoreCase(String plate) {
+        return plate != null && repository.existsByPlateIgnoreCase(plate);
+    }
+
+    @Override
     public List<Vehicle> findByDriverId(UUID driverId) {
         return repository.findByDriverIdOrderByCreatedAtDesc(driverId)
             .stream()
