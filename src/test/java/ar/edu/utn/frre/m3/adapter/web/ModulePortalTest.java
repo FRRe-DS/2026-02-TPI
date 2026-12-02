@@ -18,35 +18,45 @@ class ModulePortalTest {
         @Override public CompletableFuture<Boolean> isUp(String url) { return CompletableFuture.completedFuture(up.contains(url)); }
     }
 
-    static ModulePortal portal(ModuleHealthClient health, String m1Health, String m4Health) {
-        return new ModulePortal(health, "http://localhost:8080/admin/", "http://localhost:8080/realms/ds/account/",
-                m1Health, "http://localhost:8004/docs", m4Health);
-    }
+    @Test void m3IsFeaturedFirstAndEachModuleHasItsEntryToolsAndLiveStatus() {
+        var portal = new ModulePortal(new FakeHealth("http://keycloak:8080/certs"), "http://localhost:8080/admin/",
+                "http://localhost:8080/realms/ds/account/", "http://keycloak:8080/certs", "http://localhost:8004/docs",
+                "http://m4:8000/health/ready");
+        var modules = portal.modules("/oauth2/authorization/keycloak");
 
-    @Test void showsM1M3AndM4WithTheirLinksAndLiveStatus() {
-        var modules = portal(new FakeHealth("http://keycloak:8080/certs"), "http://keycloak:8080/certs", "http://m4:8000/health/ready")
-                .modules("/oauth2/authorization/keycloak");
+        assertEquals(List.of("M3", "M1", "M4"), modules.stream().map(ModulePortal.Module::code).toList());
+        var m3 = modules.get(0);
+        assertTrue(m3.featured());
+        assertEquals(ModulePortal.Status.UP, m3.status());
+        assertEquals("/oauth2/authorization/keycloak", m3.entry().url());
+        assertFalse(m3.entry().external());
+        assertTrue(m3.tools().isEmpty());
 
-        assertEquals(List.of("M1", "M3", "M4"), modules.stream().map(ModulePortal.Module::code).toList());
-        assertEquals(ModulePortal.Status.UP, modules.get(0).status());
-        assertEquals(ModulePortal.Status.UP, modules.get(1).status());
-        assertEquals(ModulePortal.Status.DOWN, modules.get(2).status());
-        assertEquals("Sin respuesta", modules.get(2).statusLabel());
-        assertEquals(List.of("Consola de administración", "Mi cuenta"), modules.get(0).links().stream().map(ModulePortal.Link::label).toList());
-        assertEquals("/oauth2/authorization/keycloak", modules.get(1).links().get(0).url());
-        assertFalse(modules.get(1).links().get(0).external());
-        assertEquals("http://localhost:8004/docs", modules.get(2).links().get(0).url());
+        var m1 = modules.get(1);
+        assertEquals(ModulePortal.Status.UP, m1.status());
+        assertEquals("Ingresar a mi cuenta", m1.entry().label());
+        assertEquals("http://localhost:8080/realms/ds/account/", m1.entry().url());
+        assertEquals(List.of("Consola de administración"), m1.tools().stream().map(ModulePortal.Link::label).toList());
+
+        var m4 = modules.get(2);
+        assertEquals(ModulePortal.Status.DOWN, m4.status());
+        assertEquals("Sin respuesta", m4.statusLabel());
+        assertEquals("http://localhost:8004/docs", m4.entry().url());
+        assertTrue(m4.entry().external());
     }
 
     @Test void missingHealthUrlIsNotConfiguredAndRelativeLinksAreDropped() {
-        var portal = new ModulePortal(new FakeHealth(), "", "/account/", "", "http://localhost:8004/docs", "not a url");
+        var portal = new ModulePortal(new FakeHealth(), "", "/account/", "", "", "not a url");
         var modules = portal.modules("/login/m1");
 
-        assertEquals(ModulePortal.Status.NOT_CONFIGURED, modules.get(0).status());
-        assertEquals("Sin configurar", modules.get(0).statusLabel());
-        assertTrue(modules.get(0).links().isEmpty(), "blank or relative M1 URLs must not render broken links");
+        var m1 = modules.get(1);
+        assertEquals(ModulePortal.Status.NOT_CONFIGURED, m1.status());
+        assertEquals("Sin configurar", m1.statusLabel());
+        assertNull(m1.entry(), "a relative M1 URL must not render a broken link");
+        assertTrue(m1.tools().isEmpty());
+        assertNull(modules.get(2).entry());
         assertEquals(ModulePortal.Status.NOT_CONFIGURED, modules.get(2).status());
-        assertEquals("/login/m1", modules.get(1).links().get(0).url());
+        assertEquals("/login/m1", modules.get(0).entry().url());
     }
 
     @Test void healthClientTreats2xxAsUpAndAnythingElseAsDown() throws Exception {
