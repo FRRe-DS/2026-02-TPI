@@ -33,6 +33,7 @@ public class SecurityConfig {
     @Value("${app.security.jwks-uri:${OIDC_JWKS_URI:}}") private String jwks;
     @Value("${app.security.audience:${OIDC_AUDIENCE:}}") private String audience;
     @Value("${OIDC_WEB_CLIENT_ID:m3-web-client}") private String webClient;
+    @Value("${app.security.end-session-uri}") private String endSessionUri;
     @Bean @ConditionalOnMissingBean(JwtDecoder.class)
     public JwtDecoder jwtDecoder(DevelopmentMode mode) {
         if(issuer.isBlank() || jwks.isBlank()) {
@@ -119,13 +120,25 @@ public class SecurityConfig {
         });
         if(!mode.enabled()) {
             var resolver=new DefaultOAuth2AuthorizationRequestResolver(registrations,"/oauth2/authorization");
-            resolver.setAuthorizationRequestCustomizer(builder->{OAuth2AuthorizationRequestCustomizers.withPkce().accept(builder);builder.additionalParameters(parameters->parameters.put("prompt","login"));});
+            resolver.setAuthorizationRequestCustomizer(builder->{OAuth2AuthorizationRequestCustomizers.withPkce().accept(builder);});
             var oidc=new OidcUserService();
             http.oauth2Login(o->o.authorizationEndpoint(e->e.authorizationRequestResolver(resolver)).userInfoEndpoint(e->e.oidcUserService(req->{
                 OidcUser user=oidc.loadUser(req);var roles=new HashSet<GrantedAuthority>(user.getAuthorities());roles.addAll(authorities(user.getIdToken().getClaims(),webClient));
                 return new DefaultOidcUser(roles,user.getIdToken(),user.getUserInfo(),"sub");
             })).successHandler((request,response,authentication)->response.sendRedirect(navigation.landingPath(authentication))));
-            var logout=new OidcClientInitiatedLogoutSuccessHandler(registrations);logout.setPostLogoutRedirectUri("{baseUrl}/");
+            org.springframework.security.web.authentication.logout.LogoutSuccessHandler logout=(request,response,authentication)->{
+                if(authentication!=null && authentication.getPrincipal() instanceof OidcUser oidcUser) {
+                    String requestUrl=org.springframework.security.web.util.UrlUtils.buildFullRequestUrl(request);
+                    String redirectUri=org.springframework.web.util.UriComponentsBuilder.fromUriString(requestUrl)
+                            .replacePath(request.getContextPath()+"/").replaceQuery(null).fragment(null).build().toUriString();
+                    String target=org.springframework.web.util.UriComponentsBuilder.fromUriString(endSessionUri)
+                            .queryParam("id_token_hint",oidcUser.getIdToken().getTokenValue())
+                            .queryParam("client_id",webClient)
+                            .queryParam("post_logout_redirect_uri",redirectUri)
+                            .build().encode(java.nio.charset.StandardCharsets.UTF_8).toUriString();
+                    response.sendRedirect(target);
+                } else response.sendRedirect("/");
+            };
             http.logout(l->l.logoutSuccessHandler(logout).invalidateHttpSession(true).deleteCookies("JSESSIONID"));
         }
         else http.logout(l->l.logoutSuccessUrl("/ui").invalidateHttpSession(true).deleteCookies("JSESSIONID"));

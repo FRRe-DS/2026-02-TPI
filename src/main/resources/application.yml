@@ -76,6 +76,7 @@ app:
     # Uno o varios issuers separados por coma; el "iss" del token debe coincidir con alguno.
     issuer: ${OIDC_ISSUER:}
     jwks-uri: ${OIDC_JWKS_URI:}
+    end-session-uri: ${OIDC_END_SESSION_URI:http://localhost:8080/realms/ds-2026-realm/protocol/openid-connect/logout}
     # Empty by default: ds-2026-realm service tokens carry no "aud". Set OIDC_AUDIENCE to enforce one.
     audience: ${OIDC_AUDIENCE:}
   # Module portal on the landing page: browser links and health URLs that M3 checks (inside Docker they differ).
