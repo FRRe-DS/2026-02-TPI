@@ -89,13 +89,14 @@ Credenciales **sólo de prueba local**, ya existentes:
 
 | Rol | Usuario | Contraseña |
 | --- | --- | --- |
-| DRIVER | `m3-demo` | `m3-demo-local` |
+| DRIVER (conductor principal, con datos) | `m3-driver` | `m3-driver-123` |
+| DRIVER sin perfil | `m3-demo` | `m3-demo-local` |
 | OPERATOR | `m3-operator` | `m3-operator-local` |
 | DRIVER sin perfil, para alta | `m3-alta-prueba` | `m3-alta-prueba-local` |
 
 Datos preparados:
 
-- Conductor: `f0000000-0000-0000-0000-000000000002`, asociado al `sub` de `m3-demo`.
+- Conductor: `f0000000-0000-0000-0000-000000000002`, asociado al `sub` de `m3-driver`.
 - Vehículo: Toyota Corolla, patente `M3D001`, AUTO, aprobado.
 - Licencia, seguro y cédula: aprobados, emitidos antes de hoy y vigentes.
 - Las fechas iniciales se generan con 180 días de vigencia. La carga no renueva ni pisa documentos que ya existan.
@@ -108,7 +109,7 @@ La carga se puede repetir sin insertar duplicados. Es una preparación de datos,
 ### Recorrido en vivo
 
 1. Ejecutar `bash scripts/defensa.sh estado`: comprobar M1, M3, M4 y PostgreSQL.
-2. Abrir M3 e ingresar con **Ingresar con M1**, usuario `m3-demo`.
+2. Abrir M3 → **Ingresar** → **Ingresar a M3** (login de M1), usuario `m3-driver`.
 3. En **Mi perfil**, mostrar datos del conductor y su estado.
 4. En **Vehículos**, mostrar AUTO `M3D001`; el formulario permite registrar AUTO o MOTO.
 5. En **Documentación**, mostrar licencia, seguro y cédula aprobados/vigentes y sus revisiones.

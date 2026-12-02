@@ -40,7 +40,7 @@ PY
     fi
     "${COMPOSE[@]}" up -d --no-build --wait --wait-timeout 300
     "${COMPOSE[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U m3_user -d m3_db < scripts/seed-local.sql
-    echo 'Listo. M3: http://localhost:3003 · DRIVER: m3-demo · OPERATOR: m3-operator'
+    echo 'Listo. M3: http://localhost:3003 · DRIVER: m3-driver · OPERATOR: m3-operator'
     echo 'Guía y contraseñas de prueba: DEFENSA_TPI.md'
     ;;
   estado)

@@ -61,7 +61,8 @@ local.
 | Uso | Usuario | Contraseña | Rol |
 | --- | --- | --- | --- |
 | Consola de Keycloak | `admin` | `ds2025` | Administrador del realm |
-| Perfil de conductor | `m3-demo` | `m3-demo-local` | `DRIVER` |
+| Perfil de conductor (con datos de ejemplo) | `m3-driver` | `m3-driver-123` | `DRIVER` |
+| Conductor sin perfil | `m3-demo` | `m3-demo-local` | `DRIVER` |
 | Pantallas administrativas | `m3-operator` | `m3-operator-local` | `OPERATOR` |
 | Alta de perfil (sin perfil previo) | `m3-alta-prueba` | `m3-alta-prueba-local` | `DRIVER` |
 | Alta de perfil (sin perfil previo) | `m3-alta-prueba-2` | `m3-alta-prueba-2-local` | `DRIVER` |
