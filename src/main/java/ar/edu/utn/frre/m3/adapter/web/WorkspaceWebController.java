@@ -56,6 +56,11 @@ public class WorkspaceWebController {
         this.modulePortal=modulePortal;
     }
     @GetMapping("/") public String root(Model model) { return access(model,false); }
+    /** Module chooser: the landing page "Ingresar" button leads here to pick M3, M1 or M4. */
+    @GetMapping("/ingresar") public String chooseModule(Model model) {
+        model.addAttribute("modules",modulePortal.modules(m3LoginPath()));
+        return "module-select";
+    }
     @GetMapping("/login/m1") public String m1Unavailable(Model model) { return access(model,true); }
     @GetMapping("/demo/access") public String demoAccess(jakarta.servlet.http.HttpServletRequest request) {
         startDemoSession(request);
@@ -239,11 +244,12 @@ public class WorkspaceWebController {
         model.addAttribute("error",ex.getMessage()); return page(model,"error","No se pudo completar la operación");
     }
     private String page(Model model,String page,String title) { model.addAttribute("page",page); model.addAttribute("title",title); return "workspace"; }
+    private String m3LoginPath() { return developmentMode.enabled()?"/login/m1":"/oauth2/authorization/keycloak"; }
     private String access(Model model,boolean m1Unavailable) {
         model.addAttribute("development",developmentMode.enabled());
         model.addAttribute("m1Unavailable",m1Unavailable && developmentMode.enabled());
         model.addAttribute("demoAccessAvailable",demoAccessEnabled && !demoAccessSubject.isBlank());
-        model.addAttribute("modules",modulePortal.modules(developmentMode.enabled()?"/login/m1":"/oauth2/authorization/keycloak"));
+        model.addAttribute("modules",modulePortal.modules(m3LoginPath()));
         return "access";
     }
     private void startDemoSession(jakarta.servlet.http.HttpServletRequest request) {

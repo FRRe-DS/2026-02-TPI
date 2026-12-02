@@ -8,8 +8,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * Module portal shown on the landing page: one card per module of the local environment (M1, M3, M4) with
- * its links and a live status. M1 and M4 are checked in parallel so the page waits at most one timeout.
+ * Modules of the local environment (M1, M3, M4) for the landing page and the module chooser (/ingresar).
+ * Each module has one entry action (what "ingresar" means for it) and optional technical tools, plus a live
+ * status. M1 and M4 are checked in parallel so a page waits at most one timeout.
  * Browser URLs (links) and health URLs are configured separately because inside Docker M3 reaches the
  * other modules by service name (keycloak:8080, m4:8000) while the browser uses localhost.
  */
@@ -20,7 +21,13 @@ public class ModulePortal {
 
     public record Link(String label, String url, boolean external) {}
 
-    public record Module(String code, String name, String description, Status status, List<Link> links) {
+    /**
+     * @param entry    main action of the chooser, or null when its URL is not configured
+     * @param tools    technical links for the landing side panel (admin console, API docs)
+     * @param featured the module of this application, highlighted in the chooser
+     */
+    public record Module(String code, String name, String description, Status status, Link entry,
+            List<Link> tools, boolean featured) {
         public String statusLabel() {
             return switch (status) {
                 case UP -> "En línea";
@@ -51,18 +58,22 @@ public class ModulePortal {
         this.m4HealthUrl = m4HealthUrl;
     }
 
-    /** @param m3LoginPath where the M3 card sends the user (the M1 login flow, or the local fallback). */
+    /** @param m3LoginPath where the M3 entry sends the user (the M1 login flow, or the local fallback). */
     public List<Module> modules(String m3LoginPath) {
         CompletableFuture<Status> m1 = check(m1HealthUrl);
         CompletableFuture<Status> m4 = check(m4HealthUrl);
         return List.of(
-                new Module("M1", "Identidad", "Keycloak: inicio de sesión, roles y tokens de servicio", m1.join(),
-                        links(new Link("Consola de administración", m1ConsoleUrl, true),
-                              new Link("Mi cuenta", m1AccountUrl, true))),
-                new Module("M3", "Conductores y vehículos", "Este módulo: perfil, vehículos, documentos y habilitación",
-                        Status.UP, List.of(new Link("Ingresar con M1", m3LoginPath, false))),
-                new Module("M4", "Ubicación y disponibilidad", "API de estado operativo y ubicación de conductores",
-                        m4.join(), links(new Link("Documentación de la API", m4DocsUrl, true))));
+                new Module("M3", "Conductores y vehículos",
+                        "Perfil, vehículos, documentos, habilitación y disponibilidad. Conductor u operador: M1 decide tu rol.",
+                        Status.UP, new Link("Ingresar a M3", m3LoginPath, false), List.of(), true),
+                new Module("M1", "Identidad",
+                        "Tu cuenta en Keycloak: datos personales y sesiones abiertas.",
+                        m1.join(), link("Ingresar a mi cuenta", m1AccountUrl),
+                        links(link("Consola de administración", m1ConsoleUrl)), false),
+                new Module("M4", "Ubicación y disponibilidad",
+                        "API de estado operativo y ubicación de conductores, con su documentación interactiva (Swagger).",
+                        m4.join(), link("Abrir API de M4", m4DocsUrl),
+                        links(link("Documentación de la API", m4DocsUrl)), false));
     }
 
     private CompletableFuture<Status> check(String url) {
@@ -70,12 +81,14 @@ public class ModulePortal {
         return health.isUp(url.trim()).thenApply(up -> up ? Status.UP : Status.DOWN);
     }
 
-    /** Links without a usable absolute URL are left out instead of rendering a broken anchor. */
+    /** External link, or null when the URL is not an absolute http(s) URL (no broken anchors). */
+    private static Link link(String label, String url) {
+        return ModuleHealthClient.isAbsoluteHttpUrl(url) ? new Link(label, url.trim(), true) : null;
+    }
+
     private static List<Link> links(Link... candidates) {
         List<Link> result = new ArrayList<>();
-        for (Link link : candidates) {
-            if (ModuleHealthClient.isAbsoluteHttpUrl(link.url())) result.add(new Link(link.label(), link.url().trim(), link.external()));
-        }
+        for (Link link : candidates) if (link != null) result.add(link);
         return List.copyOf(result);
     }
 }
