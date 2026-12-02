@@ -141,6 +141,8 @@
 <header class="vehicle-group-header"><div><h3 th:text="${group.title}">Honda Wave 110S</h3><p class="hint" th:text="${group.metaLine}">A123BCD · Moto · 2023</p></div>
 <span class="status-pill" th:attr="data-status=${group.qualificationStatus}" th:text="${group.qualificationStatusLabel}">Pendiente</span></header>
 <p th:if="${#lists.isEmpty(group.documents)}" class="hint">Este vehículo no tiene documentación vigente para revisar.</p>
+<p th:if="${group.missingDocumentsNotice != null}" class="notice" th:text="${group.missingDocumentsNotice}"></p>
+<p th:if="${group.qualificationStatus != 'APPROVED'}" class="hint">Aprobar el seguro y la cédula no aprueba el vehículo: después elegí este vehículo en «Decisión administrativa».</p>
 <th:block th:each="d : ${group.documents}"><article th:replace="~{workspace :: reviewCard(${d})}"></article></th:block>
 </section></div>
 

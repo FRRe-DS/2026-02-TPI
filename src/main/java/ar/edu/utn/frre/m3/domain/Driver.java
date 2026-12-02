@@ -209,6 +209,20 @@ public class Driver {
         this.updatedAt = Instant.now();
     }
 
+    /**
+     * Nueva documentación presentada: la decisión administrativa anterior deja de valer y el conductor
+     * vuelve a revisión. Una suspensión es una medida del operador y no se levanta subiendo documentos.
+     * No toca la versión: quien llama la incrementa una sola vez por operación.
+     */
+    public void returnToPendingReview(String reason) {
+        if (qualificationStatus == QualificationStatus.SUSPENDED || qualificationStatus == QualificationStatus.PENDING) {
+            return;
+        }
+        this.qualificationStatus = QualificationStatus.PENDING;
+        this.qualificationReason = reason;
+        this.updatedAt = Instant.now();
+    }
+
     public void updatePersonalInfo(PersonalInfo newInfo, Instant now) {
         this.personalInfo = Objects.requireNonNull(newInfo, "La nueva información personal no puede ser nula");
         this.displayName = newInfo.getFullName();

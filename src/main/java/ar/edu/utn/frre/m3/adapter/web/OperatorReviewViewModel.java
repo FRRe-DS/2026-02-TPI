@@ -158,7 +158,7 @@ public record OperatorReviewViewModel(
         return switch (type) {
             case LICENSE -> "Licencia de conducir";
             case INSURANCE -> "Seguro";
-            case VEHICLE_REGISTRATION -> "Documentación del vehículo";
+            case VEHICLE_REGISTRATION -> "Cédula del vehículo";
             case VTV -> "VTV";
         };
     }
@@ -240,6 +240,22 @@ public record OperatorReviewViewModel(
         public String getQualificationStatus() { return qualificationStatus; }
         public String getQualificationStatusLabel() { return qualificationStatusLabel; }
         public List<DocumentCard> getDocuments() { return documents; }
+
+        /** Aprobar el vehículo exige seguro y cédula actuales; avisa al operador cuál todavía no se cargó. */
+        public String getMissingDocumentsNotice() {
+            List<String> missing = new ArrayList<>();
+            for (DocumentType required : List.of(DocumentType.INSURANCE, DocumentType.VEHICLE_REGISTRATION)) {
+                boolean present = documents.stream().anyMatch(d -> required.name().equals(d.typeCode()));
+                if (!present) {
+                    missing.add(OperatorReviewViewModel.typeLabel(required));
+                }
+            }
+            if (missing.isEmpty()) {
+                return null;
+            }
+            return "Falta que el conductor cargue: " + String.join(" y ", missing)
+                    + ". Sin seguro y cédula aprobados el vehículo no se puede aprobar.";
+        }
 
         public String getMetaLine() {
             StringBuilder meta = new StringBuilder();

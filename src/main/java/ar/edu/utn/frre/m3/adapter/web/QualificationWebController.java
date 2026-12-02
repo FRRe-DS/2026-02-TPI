@@ -25,8 +25,8 @@ public class QualificationWebController {
     }
 
     private static final Map<String, String> REASON_DESCRIPTIONS = Map.ofEntries(
-        Map.entry("REGISTRATION_MISSING","No tenés la cédula del vehículo registrada"),
-        Map.entry("REGISTRATION_NOT_APPROVED","La cédula del vehículo no está aprobada"),
+        Map.entry("REGISTRATION_MISSING","Falta cargar la cédula del vehículo (Mi documentación → Cédula del vehículo)"),
+        Map.entry("REGISTRATION_NOT_APPROVED","La cédula del vehículo todavía no fue aprobada por el operador"),
         Map.entry("REGISTRATION_EXPIRED","La cédula del vehículo está vencida"),
         Map.entry("REGISTRATION_NOT_YET_VALID","La cédula del vehículo todavía no está vigente"),
         Map.entry("LICENSE_NOT_YET_VALID","La licencia todavía no está vigente"),
@@ -34,7 +34,7 @@ public class QualificationWebController {
         Map.entry(ar.edu.utn.frre.m3.domain.eligibility.EligibilityReason.DRIVER_NOT_APPROVED, "Tu habilitación como conductor no está aprobada"),
         Map.entry(ar.edu.utn.frre.m3.domain.eligibility.EligibilityReason.DRIVER_SUSPENDED, "Tu cuenta de conductor está suspendida"),
         Map.entry(ar.edu.utn.frre.m3.domain.eligibility.EligibilityReason.NO_VEHICLE_SELECTED, "No tenés ningún vehículo registrado"),
-        Map.entry(ar.edu.utn.frre.m3.domain.eligibility.EligibilityReason.VEHICLE_NOT_APPROVED, "Tu vehículo no está aprobado"),
+        Map.entry(ar.edu.utn.frre.m3.domain.eligibility.EligibilityReason.VEHICLE_NOT_APPROVED, "Tu vehículo todavía no fue aprobado por el operador (requiere seguro y cédula aprobados)"),
         Map.entry(ar.edu.utn.frre.m3.domain.eligibility.EligibilityReason.VEHICLE_SUSPENDED, "Tu vehículo está suspendido"),
         Map.entry(ar.edu.utn.frre.m3.domain.eligibility.EligibilityReason.LICENSE_MISSING, "No tenés una licencia registrada"),
         Map.entry(ar.edu.utn.frre.m3.domain.eligibility.EligibilityReason.LICENSE_NOT_APPROVED, "Tu licencia no está aprobada"),

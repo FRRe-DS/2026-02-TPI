@@ -90,6 +90,35 @@ class RegisterDriverLicenseServiceTest {
     }
 
     @Test
+    void approvedDriverReturnsToPendingWhenANewLicenseIsRegistered() {
+        Driver approved = new Driver(driverId, "subject", "Conductor", QualificationStatus.APPROVED,
+                1, Instant.now(), Instant.now());
+        when(drivers.findByIdWithPessimisticLock(driverId)).thenReturn(Optional.of(approved));
+        when(documents.findCurrentLicenseByDriverId(driverId)).thenReturn(Optional.empty());
+        when(documents.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.register(command(1));
+
+        assertEquals(QualificationStatus.PENDING, approved.getQualificationStatus());
+        assertEquals("Nueva licencia presentada, pendiente de revisión administrativa",
+                approved.getQualificationReason());
+        assertEquals(2, approved.getVersion());
+    }
+
+    @Test
+    void suspendedDriverStaysSuspendedWhenANewLicenseIsRegistered() {
+        Driver suspended = new Driver(driverId, "subject", "Conductor", QualificationStatus.SUSPENDED,
+                1, Instant.now(), Instant.now());
+        when(drivers.findByIdWithPessimisticLock(driverId)).thenReturn(Optional.of(suspended));
+        when(documents.findCurrentLicenseByDriverId(driverId)).thenReturn(Optional.empty());
+        when(documents.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.register(command(1));
+
+        assertEquals(QualificationStatus.SUSPENDED, suspended.getQualificationStatus());
+    }
+
+    @Test
     void rejectsMissingDriverStaleVersionAndInvalidDates() {
         when(drivers.findByIdWithPessimisticLock(driverId)).thenReturn(Optional.empty());
         assertThrows(DriverNotFoundException.class, () -> service.register(command(1)));

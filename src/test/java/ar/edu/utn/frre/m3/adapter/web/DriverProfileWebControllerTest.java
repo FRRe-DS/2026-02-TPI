@@ -103,6 +103,34 @@ class DriverProfileWebControllerTest {
         org.mockito.Mockito.verifyNoInteractions(getMyDriverProfileUseCase);
     }
 
+    @Test
+    @DisplayName("GET /ui/profile no muestra el motivo del operador cuando el perfil está aprobado")
+    void shouldHideOperatorReasonWhenApproved() throws Exception {
+        Driver approved = driverWith(ar.edu.utn.frre.m3.domain.DriverStatus.APPROVED, "Legible");
+        when(getMyDriverProfileUseCase.getMyDriverProfile()).thenReturn(approved);
+
+        mockMvc.perform(get("/ui/profile"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Legible"))));
+    }
+
+    @Test
+    @DisplayName("GET /ui/profile muestra el motivo del operador cuando el perfil está observado")
+    void shouldShowOperatorReasonWhenObserved() throws Exception {
+        Driver observed = driverWith(ar.edu.utn.frre.m3.domain.DriverStatus.OBSERVED, "Foto de licencia borrosa");
+        when(getMyDriverProfileUseCase.getMyDriverProfile()).thenReturn(observed);
+
+        mockMvc.perform(get("/ui/profile"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Motivo indicado por el operador")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Foto de licencia borrosa")));
+    }
+
+    private Driver driverWith(ar.edu.utn.frre.m3.domain.DriverStatus status, String reason) {
+        return new Driver(driverId, "user-sub-123", sampleDriver.getPersonalInfo(),
+                new ar.edu.utn.frre.m3.domain.QualificationInfo(status, reason), 2, Instant.now(), Instant.now());
+    }
+
     private Authentication authentication(String name, String... authorities) {
         return new UsernamePasswordAuthenticationToken(name, "n/a", AuthorityUtils.createAuthorityList(authorities));
     }

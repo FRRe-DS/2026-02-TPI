@@ -84,6 +84,26 @@ class QualificationWebControllerTest {
     }
 
     @Test
+    void aptitude_whenNotEligible_showsReadableReasonsInsteadOfCodes() throws Exception {
+        EligibilityResult result = new EligibilityResult(
+                false,
+                List.of(EligibilityReason.VEHICLE_NOT_APPROVED, "REGISTRATION_MISSING"),
+                Instant.now(),
+                1,
+                Instant.now()
+        );
+
+        when(checkDriverAptitudeUseCase.executeForSelf()).thenReturn(result);
+
+        mockMvc.perform(get("/ui/qualification"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Tu vehículo todavía no fue aprobado por el operador")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Falta cargar la cédula del vehículo")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("REGISTRATION_MISSING"))))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("VEHICLE_NOT_APPROVED"))));
+    }
+
+    @Test
     void aptitude_whenNoProfile_rendersAptitudeViewWithNoProfile() throws Exception {
         when(checkDriverAptitudeUseCase.executeForSelf())
                 .thenThrow(DriverNotFoundException.forSubject("nuevo_conductor"));

@@ -53,13 +53,16 @@ class OperatorReviewViewModelTest {
         assertEquals(2, carGroup.documents().size());
         assertEquals("Seguro", carGroup.documents().get(0).typeLabel());
         assertEquals("Toyota Corolla · AB123CD", carGroup.documents().get(0).vehicleContext());
-        assertEquals("Documentación del vehículo", carGroup.documents().get(1).typeLabel());
+        assertEquals("Cédula del vehículo", carGroup.documents().get(1).typeLabel());
+        assertNull(carGroup.getMissingDocumentsNotice());
 
         OperatorReviewViewModel.VehicleGroup motoGroup = view.vehicleGroups().get(1);
         assertEquals("Honda Wave 110S", motoGroup.title());
         assertEquals(1, motoGroup.documents().size());
         assertEquals("Seguro", motoGroup.documents().getFirst().typeLabel());
         assertEquals("Honda Wave 110S · A123BCD", motoGroup.documents().getFirst().vehicleContext());
+        assertEquals("Falta que el conductor cargue: Cédula del vehículo. Sin seguro y cédula aprobados el vehículo no se puede aprobar.",
+                motoGroup.getMissingDocumentsNotice());
 
         assertEquals(4, view.history().size());
         assertEquals("Licencia de conducir", view.history().get(0).typeLabel());
