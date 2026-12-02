@@ -55,10 +55,10 @@ Para ver la misma ejecución en Grafana local y en Grafana Cloud, usar el overla
 
 ```bash
 docker compose --env-file .env.observability.local --env-file .env.grafana.local \
-  -f compose.yaml -f compose.observability.yaml -f compose.grafana-hybrid.yaml up -d --build
+  -f compose.yaml -f observability/compose.observability.yaml -f observability/compose.grafana-hybrid.yaml up -d --build
 ```
 
-Archivos: `compose.grafana-hybrid.yaml` y `observability/collector-hybrid.yaml`. La etiqueta `deployment.environment.name` se parametriza con `OTEL_DEPLOYMENT_ENV` (por defecto `local`; en híbrido usar `local-benja` para separar series en Cloud). No usar junto con `compose.grafana.yaml` ni `compose.grafana-local.yaml`.
+Archivos: `observability/compose.grafana-hybrid.yaml` y `observability/collector-hybrid.yaml`. La etiqueta `deployment.environment.name` se parametriza con `OTEL_DEPLOYMENT_ENV` (por defecto `local`; en híbrido usar `local-benja` para separar series en Cloud). No usar junto con `observability/compose.grafana.yaml` ni `observability/compose.grafana-local.yaml`.
 
 ## Las tres métricas de la bitácora
 
@@ -135,7 +135,7 @@ Los archivos de ejemplo sólo son plantillas. El script de credenciales incorpor
 Para reducir errores al repetir comandos, definir en cada nueva terminal:
 
 ```powershell
-$otelCompose = @('--env-file', '.env.observability.local', '--env-file', '.env.grafana.local', '-f', 'compose.yaml', '-f', 'compose.observability.yaml', '-f', 'compose.grafana.yaml')
+$otelCompose = @('--env-file', '.env.observability.local', '--env-file', '.env.grafana.local', '-f', 'compose.yaml', '-f', 'observability/compose.observability.yaml', '-f', 'observability/compose.grafana.yaml')
 docker compose @otelCompose up -d --build
 docker compose @otelCompose ps
 docker compose @otelCompose logs --tail 60 otel-collector
@@ -152,7 +152,7 @@ docker compose @otelCompose run --rm --no-deps otel-collector validate --config=
 
 No ejecutar la impresión completa de la configuración interpolada al compartir evidencias. Los logs también deben revisarse antes de publicarlos. El endpoint local 9464 demuestra recepción en el Collector, no ingesta en Cloud; comprobar Explore y Tempo.
 
-Para diagnóstico sin Cloud, usar sólo `compose.yaml` y `compose.observability.yaml`, con `--env-file .env.observability.local`. Ese modo activa salida debug detallada; evitarlo durante carga. No mezclar ambos modos sin revisar qué archivos Compose se están pasando.
+Para diagnóstico sin Cloud, usar sólo `compose.yaml` y `observability/compose.observability.yaml`, con `--env-file .env.observability.local`. Ese modo activa salida debug detallada; evitarlo durante carga. No mezclar ambos modos sin revisar qué archivos Compose se están pasando.
 
 ### Keycloak y dependencias
 

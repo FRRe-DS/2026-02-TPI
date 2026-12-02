@@ -21,8 +21,8 @@ COMPOSE_CMD=(
   docker compose
   --env-file "$ENV_OBS"
   -f compose.yaml
-  -f compose.observability.yaml
-  -f compose.grafana-local.yaml
+  -f observability/compose.observability.yaml
+  -f observability/compose.grafana-local.yaml
 )
 
 echo "==> Construyendo y levantando contenedores (M3 + Postgres + Keycloak + Collector + Prometheus + Tempo + Grafana)..."

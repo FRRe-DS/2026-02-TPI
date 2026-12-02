@@ -1,5 +1,5 @@
 # Preparar con python observability/setup-local.py. Uso:
-# docker compose --env-file .env.observability.local -f compose.yaml -f compose.observability.yaml up -d --build
+# docker compose --env-file .env.observability.local -f compose.yaml -f observability/compose.observability.yaml up -d --build
 services:
   m3-app:
     environment:

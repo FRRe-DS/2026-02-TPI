@@ -224,7 +224,7 @@ Para más detalles sobre el aprovisionamiento y despliegue continuo, ver `infra/
 │   ├── historias/          documentación de cada historia de usuario
 │   └── investigacion/      trabajo de investigación (idempotencia y concurrencia)
 ├── scripts/                defensa.sh, dev.sh, seed y realm local de Keycloak
-├── observability/          OpenTelemetry, Grafana, Tempo y Loki (ver su README)
+├── observability/          OpenTelemetry, Grafana, Tempo y Loki, con sus compose (ver su README)
 ├── perf/k6/                pruebas de carga y RESULTADOS.md
 ├── infra/terraform/        despliegue en Azure Container Apps
 ├── .github/workflows/      CI (build y tests), CodeQL, imagen en GHCR y deploy a Azure
