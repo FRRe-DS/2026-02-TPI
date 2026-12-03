@@ -28,10 +28,11 @@ case "${1:-iniciar}" in
     fi
     # Aplica sólo nuestros cambios de interfaz sobre la copia de M4, sin pisar cambios ajenos.
     m4_patch="$PWD/integracion/m4-frontend.patch"
-    if git -C "$m4_source" apply --reverse --check "$m4_patch" 2>/dev/null; then
+    # El parche va por stdin: con MSYS_NO_PATHCONV el Git de Windows no entiende rutas /c/...
+    if git -C "$m4_source" apply --reverse --check < "$m4_patch" 2>/dev/null; then
       echo 'La interfaz integrada de M4 ya está preparada.'
-    elif git -C "$m4_source" apply --check "$m4_patch" 2>/dev/null; then
-      git -C "$m4_source" apply "$m4_patch"
+    elif git -C "$m4_source" apply --check < "$m4_patch" 2>/dev/null; then
+      git -C "$m4_source" apply < "$m4_patch"
       echo 'Interfaz integrada de M4 preparada.'
     else
       echo 'No se pudo aplicar la interfaz de M4 sin pisar cambios existentes. Revisá la copia de M4 y docs/defensa.md.' >&2
