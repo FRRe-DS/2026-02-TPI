@@ -23,8 +23,9 @@ Cambios, compatibilidad y ejemplos: [ACTUALIZACION_M3_3.0.1.md](contracts/ACTUAL
 ## 1. Iniciar la aplicación
 
 Para la demo con M3 y la copia local de M4 del grupo 3, consultar
-[DEFENSA_TPI.md](DEFENSA_TPI.md). Docker construye ambos módulos desde las
-carpetas `APLICACION` y `M4-GRUPO-3`, ubicadas una al lado de la otra.
+[DEFENSA_TPI.md](DEFENSA_TPI.md). Al iniciar, el script descarga M4 automáticamente
+si falta y crea la carpeta `M4-GRUPO-3` al lado de `APLICACION`. La primera
+descarga necesita Git e Internet; Docker construye ambos módulos localmente.
 
 Se requiere **Java 21** y PostgreSQL con `initdb`, `pg_ctl`, `psql` y `createdb`.
 También se requiere Docker en ejecución: M1/Keycloak local se inicia en un

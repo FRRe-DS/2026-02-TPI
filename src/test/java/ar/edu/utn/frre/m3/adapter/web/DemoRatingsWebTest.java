@@ -2,7 +2,6 @@ package ar.edu.utn.frre.m3.adapter.web;
 
 import ar.edu.utn.frre.m3.adapter.persistence.entity.DriverJpaEntity;
 import ar.edu.utn.frre.m3.adapter.persistence.repository.SpringDataDriverRepository;
-import ar.edu.utn.frre.m3.application.calificacion.DriverRatingService;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,7 +13,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import static org.hamcrest.Matchers.containsString;
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -26,7 +25,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class DemoRatingsWebTest {
     @Autowired MockMvc mvc;
     @Autowired SpringDataDriverRepository drivers;
-    @Autowired DriverRatingService driverRatings;
     UUID driverId;
     String subject;
 
@@ -51,15 +49,13 @@ class DemoRatingsWebTest {
                 .andExpect(status().is3xxRedirection()).andExpect(flash().attributeExists("error"));
     }
 
-    @Test void simulatedPassengerRatingIsStoredOnceAndShownInTheAverage() throws Exception {
+    @Test void screenDoesNotOfferTheRemovedDriverRatingSimulation() throws Exception {
+        mvc.perform(get("/ui/customer-ratings").with(user(subject).roles("DRIVER")))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Valorar un cliente")))
+                .andExpect(content().string(not(containsString("Simular valoración recibida por el conductor"))));
         mvc.perform(post("/ui/customer-ratings/demo-conductor").with(user(subject).roles("DRIVER")).with(csrf())
                 .param("trip", "1").param("score", "4"))
-                .andExpect(status().is3xxRedirection()).andExpect(flash().attributeExists("success"));
-        assertEquals(1, driverRatings.summary(driverId).cantidad());
-        assertEquals(4.0, driverRatings.summary(driverId).promedio());
-        mvc.perform(post("/ui/customer-ratings/demo-conductor").with(user(subject).roles("DRIVER")).with(csrf())
-                .param("trip", "1").param("score", "5"))
-                .andExpect(status().is3xxRedirection()).andExpect(flash().attributeExists("error"));
-        assertEquals(1, driverRatings.summary(driverId).cantidad());
+                .andExpect(status().isNotFound());
     }
 }

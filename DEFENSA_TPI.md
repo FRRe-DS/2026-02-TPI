@@ -6,7 +6,7 @@ La API nueva de calificación de cliente recibe UUID de viaje y cliente y guarda
 
 ## M4 descargado localmente
 
-El repositorio oficial de M4 del grupo 3 se ubica en `../M4-GRUPO-3`, al lado de `APLICACION`. Para otra computadora, desde la carpeta que contiene `APLICACION` ejecutar `git clone https://github.com/FRRe-DS/2026-03-TPI.git M4-GRUPO-3`. La revisión descargada es `7038a80c75afbe0a2261d4ff552b2b41b7444a74`. `bash scripts/defensa.sh preparar` construye con Docker M3, M4 y su interfaz. Esta nueva combinación debe probarse en vivo antes de exponer.
+Al ejecutar `bash scripts/defensa.sh iniciar` o `preparar`, si falta M4, el script descarga automáticamente el repositorio oficial del grupo 3 en `../M4-GRUPO-3`, al lado de `APLICACION`. Usa la revisión `7038a80c75afbe0a2261d4ff552b2b41b7444a74`, probada con nuestra integración. La primera descarga necesita Git e Internet. Si la carpeta ya existe, no la reemplaza ni descarga otra versión; verifica que el parche de interfaz se pueda aplicar sin pisar cambios. Docker construye M3, M4 y su interfaz.
 
 ## Qué vamos a presentar
 
@@ -69,7 +69,7 @@ La UI funcional usa `workspace.html`, `profile.html`, `driver-documents.html`, e
 
 ### Preparación antes del día de presentación
 
-Requisitos: Docker funcionando y Docker Compose **2.24.4 o posterior** (`!override`). No instalar Java, Python, Node ni PostgreSQL en la PC. La primera preparación necesita Internet para descargar imágenes y dependencias; hacerlo antes de la presentación. Conservar las imágenes y volúmenes locales. Los arranques siguientes usan la imagen `m3-defensa:local` sin reconstruirla. Si cambiamos código, ejecutar `bash scripts/defensa.sh preparar` con anticipación para reconstruir M3.
+Requisitos: Git, Docker funcionando y Docker Compose **2.24.4 o posterior** (`!override`). No instalar Java, Python, Node ni PostgreSQL en la PC. La primera preparación necesita Internet para descargar M4, imágenes y dependencias; hacerlo antes de la presentación. Conservar las imágenes y volúmenes locales. Los arranques siguientes usan la imagen `m3-defensa:local` sin reconstruirla. Si cambiamos código, ejecutar `bash scripts/defensa.sh preparar` con anticipación para reconstruir M3.
 
 Desde la raíz del repositorio:
 
@@ -80,7 +80,7 @@ bash scripts/defensa.sh estado
 
 `iniciar` genera un secreto técnico local en `.env.defensa`, prepara una copia del realm en `.local/defensa/keycloak`, levanta todos los contenedores y carga `scripts/seed-local.sql`. Ambos destinos están ignorados por Git. No comparte ni modifica el realm de la cátedra. No cambia las cuentas ni el flujo de login existentes.
 
-M4 se ejecuta con la **imagen oficial** `ghcr.io/frre-ds/m4-g03`, fijada por digest en `compose.defensa.yaml`. Código de esa imagen: commit `ddb6059f87e0f405c1a809b400a2b90f16071b59`. No se clona ni modifica M4. Su PostgreSQL y Redis son dependencias que el propio M4 necesita; M3 no accede a sus tablas ni a su caché.
+El backend y la interfaz de M4 se construyen con Docker desde esa copia local del repositorio del grupo 3. El script aplica a la interfaz el parche `integracion/m4-frontend.patch` que compartimos en M3. Su PostgreSQL y Redis son dependencias que el propio M4 necesita; M3 no accede a sus tablas ni a su caché.
 
 URLs en el navegador:
 
@@ -128,7 +128,7 @@ La carga se puede repetir sin insertar duplicados. Es una preparación de datos,
 10. Abrir **Ubicación simulada**. Mostrar latitud, longitud, fecha y sincronización. Esperar dos actualizaciones: las coordenadas cambian por movimientos pequeños.
 11. Abrir `LocationSimulationService.publishConnectedLocations`, `nextPosition` y `ExternalModulesClient.sendLocation`. Mostrar el PUT en logs M3/M4.
 12. Desmarcar conexión y disponibilidad. M3 envía `false/false`; el simulador deja de enviar para ese conductor. La pantalla conserva la última posición con su fecha.
-13. En **Valoraciones**, seleccionar el viaje de prueba sin completar: se rechaza. Seleccionar uno completado, una puntuación y comentario: se guarda. Repetir con un nuevo formulario: se rechaza el duplicado. También se puede simular una valoración recibida por el conductor y ver su promedio.
+13. En **Valoraciones**, seleccionar el viaje de prueba sin completar: se rechaza. Seleccionar uno completado, una puntuación y comentario: se guarda. Repetir con un nuevo formulario: se rechaza el duplicado.
 14. Abrir otra sesión de navegador/incógnito con `m3-operator`. En **Conductores**, elegir un perfil pendiente para mostrar revisión de documentos y decisión de habilitación con motivo. Usar un perfil distinto del principal.
 15. Para alta desde cero, ingresar con `m3-alta-prueba`; crear el perfil. Esa identidad sólo puede tener un perfil.
 16. Mostrar persistencia con los comandos siguientes. Cerrar con el flujo `Controller → Service → Repository / cliente HTTP`.
@@ -170,25 +170,17 @@ Si M4 falla, disponibilidad queda `RETRYING` y, tras los intentos limitados, `FA
 5. Para cambiar la disponibilidad, usar el enlace **Cambiar disponibilidad en M3**. La pantalla muestra los datos de la sesión de M3.
 6. En **Cercanos y Reservas** se usa al principio la ubicación de la sesión como origen y se buscan conductores automáticamente cada diez segundos. Se puede elegir otro origen en el mapa. M4 verifica la disponibilidad y consulta M3; el UUID se completa con el conductor de la sesión para las operaciones que lo necesiten.
 
-En **Rutas y Direcciones**, al elegir origen y destino y pulsar **Calcular ruta**, el mapa muestra una línea azul discontinua entre ambos puntos. Es sólo una referencia en línea recta: M4 devuelve una estimación de distancia y tiempo, pero no un trazado por calles. Si se cambia un punto, la línea se borra hasta calcular de nuevo.
+En **Rutas y Direcciones**, al marcar origen y destino en el mapa, la interfaz calcula la ruta automáticamente: pide a OSRM los puntos del recorrido y los dibuja sobre las calles. El botón **Calcular ruta** permite volver a intentar. Esta función visual necesita Internet y envía a OSRM las coordenadas elegidas; no envía el token. M4 sigue calculando por separado la distancia y el tiempo estimados, por lo que pueden diferir de la línea dibujada. Si OSRM falla, se muestra un aviso y permanece la estimación de M4. Si se cambia un punto, la ruta se actualiza.
 
 En **Salud y Logs**, la interfaz consulta automáticamente si el backend de M4 está activo y listo. Su panel de logs registra las operaciones hechas desde esa pantalla; los envíos que llegan desde M3 se revisan con `bash scripts/defensa.sh logs` en la carpeta `APLICACION`.
 
-Para mostrar más resultados, con los servicios levantados ejecutar una vez:
-
-```bash
-bash scripts/preparar-cercanos.sh
-```
-
-El script crea seis **perfiles ficticios** en M3: Ana, Bruno, Camila y Diego con auto; Elena y Fabio con moto. Les agrega vehículos y documentos de prueba y usa la API de M3 para ponerlos disponibles. M3 envía el estado y la ubicación a M4. Los ejemplos no son cuentas de login. Con el filtro **AUTO** aparecen los autos y con **MOTO** aparecen las motos; también pueden aparecer otros conductores elegibles. La pantalla reconoce los UUID de estos ejemplos para mostrar sus etiquetas; los resultados y las distancias los devuelve M4.
-
-Se puede volver a ejecutar el comando después de reiniciar M4: no duplica los perfiles y vuelve a sincronizar los seis ejemplos. El script sólo cambia el estado de estos perfiles ficticios. Los datos están en `scripts/seed-cercanos.sql` y el envío por la API en `scripts/preparar-cercanos.sh`.
+La búsqueda muestra solamente conductores conectados, disponibles y elegibles. Ya no se preparan los seis conductores ficticios que se usaron para una prueba anterior.
 
 **Acceso automático:** el proxy local de la interfaz comprueba que exista una sesión de conductor en M3 y obtiene los tokens desde el backend, sin mostrarlos al navegador ni pedir que se copien. El token se usa para las solicitudes a M4 y se renueva automáticamente. Si la sesión vence, volver a iniciar sesión en M3 y recargar M4. Esta ayuda está habilitada sólo en el perfil local `defensa`.
 
 La interfaz de M4 no modifica directamente la ubicación ni el estado de conductores que ya existen en M3: así no pisa los datos que M3 envía.
 
-Comprobación local del 02/12: M4 recibió la ubicación de Carlos desde M3. Con Ana, uno de los ejemplos, se cambió el estado en M3: al quedar no disponible desapareció de la búsqueda de M4 y, al volver a disponible, reapareció. Después de la prueba Ana quedó disponible. La búsqueda de autos y motos se verificó también en la interfaz de M4.
+Comprobación local: M4 recibió la ubicación de Carlos desde M3 y la búsqueda responde con los conductores elegibles que están disponibles.
 
 La adaptación de la interfaz se comparte desde M3 en `integracion/m4-frontend.patch`. Al ejecutar `bash scripts/defensa.sh preparar` o `iniciar`, el script la aplica a la copia local de M4 si todavía no está aplicada. Si encuentra cambios incompatibles, se detiene sin sobrescribirlos. No se publica automáticamente nada en el repositorio del grupo 3.
 
@@ -348,8 +340,6 @@ Parámetros existentes: `LOCATION_SIMULATOR_ENABLED=true`, `LOCATION_SIMULATOR_I
 
 Decirlo explícitamente: **«Para la defensa RF-3.7 se demuestra con un proveedor local de contexto de viaje porque M6 no forma parte de las integraciones reales elegidas»**.
 
-La misma pantalla permite **simular una valoración recibida por el conductor**: `WorkspaceWebController.demoDriverRating` llama a `DriverRatingService.rate` y guarda la puntuación en `driver_ratings`. Está habilitado sólo con `m3.defensa=true`; los viajes y el pasajero son de prueba. Cada viaje admite una calificación y el resultado cuenta en el promedio local del conductor. No representa una llamada real de M2.
-
 ## Reparto para 10 personas
 
 Cada persona abre los archivos indicados y sigue los métodos nombrados arriba. Las rutas se expresan desde la carpeta base Java salvo templates. Los repositorios Spring Data y entidades se pueden abrir como apoyo con el mapa de persistencia anterior.
@@ -503,7 +493,7 @@ Si `m3_tests` ya existe, omitir `createdb`. Esperar a que `rabbitmq-diagnostics`
 
 Resultado de la versión anterior, verificado el 01/12/2026 con Java 21 en Docker: **518 pruebas, 0 fallos, 0 errores, 0 omitidas**. Cobertura: **88,72 % de líneas y 72,84 % de ramas**.
 
-Resultado de la versión actual, verificado el 02/12/2026: **535 pruebas, 0 fallos, 0 errores y 0 omitidas**, con PostgreSQL y RabbitMQ temporales, separados de los datos de la demostración. `clean verify` terminó correctamente; cobertura: **88,71 % de líneas y 72,94 % de ramas**.
+Resultado después de simplificar M3, verificado el 02/12/2026: **535 pruebas, 0 fallos, 0 errores y 0 omitidas**, con PostgreSQL y RabbitMQ temporales, separados de los datos de la demostración. `clean verify` terminó correctamente; cobertura: **88,71 % de líneas y 72,90 % de ramas**.
 
 Prueba real adicional: login OIDC de DRIVER y OPERATOR; renderizado de las pantallas principales; estados `true/false` y `true/true` confirmados por M4; ubicación cambiante recibida en el contenedor M4, con TTL observado de 28 segundos; calificación local rechazada para viaje pendiente, aceptada para completado y duplicado rechazado. No se levantó M5 ni M6. La calificación creada por la prueba se retiró para dejar ese ejemplo listo para la exposición.
 

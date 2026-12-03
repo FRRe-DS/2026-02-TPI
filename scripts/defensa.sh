@@ -5,16 +5,28 @@ cd "$(dirname "$0")/.."
 # Git Bash en Windows reescribe las rutas de los volúmenes (-v "$PWD/...") y Docker no las encuentra.
 export MSYS_NO_PATHCONV=1
 M4_IMAGE=ghcr.io/frre-ds/m4-g03@sha256:46f0f337691429d5d6d7db900fd201b1323af12b1576bd0d11b3236652d15d81
+M4_COMMIT=7038a80c75afbe0a2261d4ff552b2b41b7444a74
 COMPOSE=(docker compose --env-file .env.defensa -f compose.yaml -f compose.defensa.yaml)
 
 case "${1:-iniciar}" in
   iniciar|preparar)
-    if [[ ! -f "${M4_SOURCE_DIR:-../M4-GRUPO-3}/Dockerfile" ]]; then
-      echo 'Falta la carpeta M4-GRUPO-3 al lado de APLICACION. Ver DEFENSA_TPI.md.' >&2
+    m4_source=${M4_SOURCE_DIR:-../M4-GRUPO-3}
+    if [[ ! -e "$m4_source" ]]; then
+      echo 'Descargando M4 del grupo 3. La primera vez se necesita Internet...'
+      # Descarga primero en una carpeta temporal para no dejar una copia incompleta si falla.
+      (
+        m4_tmp=$(mktemp -d "$(dirname "$m4_source")/.m4-descarga.XXXXXX")
+        trap 'rm -rf -- "$m4_tmp"' EXIT
+        git clone --quiet https://github.com/FRRe-DS/2026-03-TPI.git "$m4_tmp/repo"
+        git -C "$m4_tmp/repo" checkout --quiet --detach "$M4_COMMIT"
+        mv "$m4_tmp/repo" "$m4_source"
+      )
+    fi
+    if [[ ! -f "$m4_source/Dockerfile" ]]; then
+      echo "La carpeta $m4_source ya existe, pero no contiene M4. No se modificó; revisá la ruta." >&2
       exit 1
     fi
     # Aplica sólo nuestros cambios de interfaz sobre la copia de M4, sin pisar cambios ajenos.
-    m4_source=${M4_SOURCE_DIR:-../M4-GRUPO-3}
     m4_patch="$PWD/integracion/m4-frontend.patch"
     if git -C "$m4_source" apply --reverse --check "$m4_patch" 2>/dev/null; then
       echo 'La interfaz integrada de M4 ya está preparada.'
@@ -92,7 +104,7 @@ PY
     "${COMPOSE[@]}" up -d --no-build --wait --wait-timeout 300
     "${COMPOSE[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U m3_user -d m3_db < scripts/seed-local.sql
     echo 'Listo. M3: http://localhost:3003 · DRIVER: m3-driver · OPERATOR: m3-operator'
-    echo 'M1 (Keycloak): http://localhost:8080/admin · M4 (front): http://localhost:8040 · token para M4: bash scripts/defensa.sh token-m4'
+    echo 'M1 (Keycloak): http://localhost:8080/admin · M4 (front): http://localhost:8040'
     echo 'Guía y contraseñas de prueba: DEFENSA_TPI.md'
     ;;
   estado)

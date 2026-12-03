@@ -420,7 +420,7 @@ index 581930d..eb279c9 100644
        <details className="ajustes-api">
          <summary>Ajustes API</summary>
 diff --git a/frontend/src/mapa/MapaCompartido.tsx b/frontend/src/mapa/MapaCompartido.tsx
-index 297d6ce..67f44d6 100644
+index 297d6ce..fc97386 100644
 --- a/frontend/src/mapa/MapaCompartido.tsx
 +++ b/frontend/src/mapa/MapaCompartido.tsx
 @@ -1,16 +1,11 @@
@@ -493,8 +493,8 @@ index 297d6ce..67f44d6 100644
 +  }, [lineaRuta, map])
 +  if (!lineaRuta) return null
 +  return <Polyline positions={lineaRuta.map((p) => [p.lat, p.lon] as [number, number])}
-+    pathOptions={{ color: '#2475ff', weight: 5, opacity: 0.9, dashArray: '9 8' }}>
-+    <Tooltip>Línea orientativa en línea recta</Tooltip>
++    pathOptions={{ color: '#2475ff', weight: 5, opacity: 0.9 }}>
++    <Tooltip>Recorrido estimado por calles · OSRM</Tooltip>
 +  </Polyline>
  }
  
@@ -519,14 +519,14 @@ index 297d6ce..67f44d6 100644
          puntos[modo] !== null ? (
            <Marker
 diff --git a/frontend/src/mapa/mapaStore.ts b/frontend/src/mapa/mapaStore.ts
-index b89fc61..0fe4ef1 100644
+index b89fc61..85dbd66 100644
 --- a/frontend/src/mapa/mapaStore.ts
 +++ b/frontend/src/mapa/mapaStore.ts
 @@ -18,11 +18,13 @@ export const ZOOM_MAPA = 16
  interface EstadoMapa {
    modo: ModoClick
    puntos: Record<ModoPunto, PuntoMapa | null>
-+  lineaRuta: [PuntoMapa, PuntoMapa] | null
++  lineaRuta: PuntoMapa[] | null
  }
  
  let estado: EstadoMapa = {
@@ -554,10 +554,10 @@ index b89fc61..0fe4ef1 100644
    notificar()
  }
  
-+/** Se dibuja sólo si los puntos no cambiaron mientras M4 calculaba. */
-+export function mostrarLineaRuta(origen: PuntoMapa, destino: PuntoMapa): boolean {
++/** Se dibuja sólo si los puntos no cambiaron mientras se calculaba. */
++export function mostrarLineaRuta(origen: PuntoMapa, destino: PuntoMapa, linea: PuntoMapa[]): boolean {
 +  if (estado.puntos['origen-ruta'] !== origen || estado.puntos['destino-ruta'] !== destino) return false
-+  estado = { ...estado, lineaRuta: [origen, destino] }
++  estado = { ...estado, lineaRuta: linea }
 +  notificar()
 +  return true
 +}
@@ -633,12 +633,12 @@ index 209bdb9..a454f84 100644
  
        {entradas.length === 0 ? (
 diff --git a/frontend/src/ui/WorkbenchPanels.tsx b/frontend/src/ui/WorkbenchPanels.tsx
-index bc73362..e7a9daa 100644
+index bc73362..8b388f7 100644
 --- a/frontend/src/ui/WorkbenchPanels.tsx
 +++ b/frontend/src/ui/WorkbenchPanels.tsx
 @@ -1,5 +1,6 @@
 -import { useState, type FormEvent } from 'react'
-+import { useEffect, useState, type FormEvent } from 'react'
++import { useEffect, useRef, useState, type FormEvent } from 'react'
  import { v4 as uuidv4 } from 'uuid'
 +import { useConductorM3 } from '@/conductores/conductorM3'
  import {
@@ -653,24 +653,30 @@ index bc73362..e7a9daa 100644
  import { claseBadge, VistaProblema } from './VistaProblema'
  
  type ResultadoCercanos = Exito200<OpCercanos>
-@@ -27,6 +28,16 @@ type ResultadoGeocodificacion = Exito200<OpGeocodificacion>
+@@ -27,6 +28,22 @@ type ResultadoGeocodificacion = Exito200<OpGeocodificacion>
  type CambioReserva = CuerpoJson<OpReserva>
  type ResultadoReserva = Exito200<OpReserva> | Exito201<OpReserva>
  
-+// Etiquetas de los datos ficticios locales; la búsqueda y la distancia vienen de M4.
-+const nombresEjemplo: Record<string, string> = {
-+  'd3000000-0000-4000-8000-000000000001': 'Ana · Ejemplo',
-+  'd3000000-0000-4000-8000-000000000002': 'Bruno · Ejemplo',
-+  'd3000000-0000-4000-8000-000000000003': 'Camila · Ejemplo',
-+  'd3000000-0000-4000-8000-000000000004': 'Diego · Ejemplo',
-+  'd3000000-0000-4000-8000-000000000005': 'Elena · Ejemplo',
-+  'd3000000-0000-4000-8000-000000000006': 'Fabio · Ejemplo',
++// M4 estima distancia y tiempo; OSRM aporta los puntos para dibujar las calles.
++async function obtenerTrazado(origen: PuntoMapa, destino: PuntoMapa): Promise<PuntoMapa[]> {
++  const puntos = `${origen.lon},${origen.lat};${destino.lon},${destino.lat}`
++  const respuesta = await fetch(`https://router.project-osrm.org/route/v1/driving/${puntos}?overview=full&geometries=geojson&steps=false`, {
++    signal: AbortSignal.timeout(8000),
++  })
++  if (!respuesta.ok) throw new Error('No se pudo obtener el trazado.')
++  const datos = await respuesta.json()
++  const coordenadas: unknown = datos.routes?.[0]?.geometry?.coordinates
++  if (datos.code !== 'Ok' || !Array.isArray(coordenadas) || coordenadas.length < 2) throw new Error('Sin ruta disponible.')
++  return coordenadas.map((punto: unknown) => {
++    if (!Array.isArray(punto) || typeof punto[0] !== 'number' || typeof punto[1] !== 'number') throw new Error('Ruta inválida.')
++    return { lat: punto[1], lon: punto[0] }
++  })
 +}
 +
  function normalizarError(error: unknown): ApiError {
    return esApiError(error)
      ? error
-@@ -52,6 +63,7 @@ function Coordenadas({ punto }: { punto: PuntoMapa | null }) {
+@@ -52,6 +69,7 @@ function Coordenadas({ punto }: { punto: PuntoMapa | null }) {
  }
  
  export function PanelCercanosYReservas() {
@@ -678,7 +684,7 @@ index bc73362..e7a9daa 100644
    const { puntos, modo } = useEstadoMapa()
    const origen = puntos['origen-busqueda']
    const [tipoVehiculo, setTipoVehiculo] = useState<TipoVehiculo>('AUTO')
-@@ -64,6 +76,7 @@ export function PanelCercanosYReservas() {
+@@ -64,6 +82,7 @@ export function PanelCercanosYReservas() {
    const [buscando, setBuscando] = useState(false)
  
    const [conductorId, setConductorId] = useState('')
@@ -686,7 +692,7 @@ index bc73362..e7a9daa 100644
    const [solicitudId, setSolicitudId] = useState(() => uuidv4())
    const [idempotencyKey, setIdempotencyKey] = useState(() => uuidv4())
    const [ultimaOperacion, setUltimaOperacion] = useState<{
-@@ -79,12 +92,26 @@ export function PanelCercanosYReservas() {
+@@ -79,12 +98,26 @@ export function PanelCercanosYReservas() {
    const [errorReserva, setErrorReserva] = useState<ApiError | null>(null)
    const [reservando, setReservando] = useState(false)
  
@@ -716,7 +722,7 @@ index bc73362..e7a9daa 100644
      try {
        const respuesta = await buscarCercanos({
          origen_latitud: origen.lat,
-@@ -96,6 +123,7 @@ export function PanelCercanosYReservas() {
+@@ -96,6 +129,7 @@ export function PanelCercanosYReservas() {
          setBusqueda({ resultado: respuesta.cuerpo, status: respuesta.status })
        }
      } catch (error) {
@@ -724,7 +730,7 @@ index bc73362..e7a9daa 100644
        setErrorBusqueda(normalizarError(error))
      } finally {
        setBuscando(false)
-@@ -167,6 +195,7 @@ export function PanelCercanosYReservas() {
+@@ -167,6 +201,7 @@ export function PanelCercanosYReservas() {
            </button>
          </div>
          <p>Origen: <Coordenadas punto={origen} /></p>
@@ -732,68 +738,109 @@ index bc73362..e7a9daa 100644
          <form className="form-grid" onSubmit={(event) => void ejecutarBusqueda(event)}>
            <label className="campo">
              Tipo de vehículo
-@@ -202,7 +231,11 @@ export function PanelCercanosYReservas() {
+@@ -202,7 +237,11 @@ export function PanelCercanosYReservas() {
                    <tbody>
                      {busqueda.resultado.conductores.map((candidato) => (
                        <tr key={candidato.conductor_id}>
 -                        <td><code>{candidato.conductor_id}</code></td>
 +                        <td>
 +                          <strong>{candidato.conductor_id === conductorM3?.id
-+                            ? `${conductorM3.name} (vos)` : nombresEjemplo[candidato.conductor_id] ?? 'Conductor cercano'}</strong>
++                            ? `${conductorM3.name} (vos)` : 'Conductor cercano'}</strong>
 +                          <br /><code>{candidato.conductor_id}</code>
 +                        </td>
                          <td>{candidato.tipo_vehiculo}</td>
                          <td>{candidato.distancia_origen_km} km</td>
                          <td>{candidato.eta_retiro_minutos ?? '—'} min</td>
-@@ -288,11 +321,17 @@ export function PanelRutasYDirecciones() {
+@@ -277,7 +316,9 @@ export function PanelRutasYDirecciones() {
+     resultado: ResultadoRuta
+   } | null>(null)
+   const [errorRuta, setErrorRuta] = useState<ApiError | null>(null)
++  const [errorTrazado, setErrorTrazado] = useState(false)
+   const [calculando, setCalculando] = useState(false)
++  const solicitudActual = useRef(0)
+   const [direccion, setDireccion] = useState('')
+   const [localidad, setLocalidad] = useState('Resistencia')
+   const [pais, setPais] = useState('AR')
+@@ -288,11 +329,28 @@ export function PanelRutasYDirecciones() {
    const [errorGeocodificacion, setErrorGeocodificacion] = useState<ApiError | null>(null)
    const [geocodificando, setGeocodificando] = useState(false)
  
 +  useEffect(() => {
++    // Si cambia un punto, se descarta cualquier cálculo anterior.
++    solicitudActual.current++
 +    setRuta(null)
 +    setErrorRuta(null)
-+  }, [origen, destino])
++    setErrorTrazado(false)
++    setCalculando(false)
++    limpiarLineaRuta()
++    if (origen && destino) void calcularRuta()
++    return () => { solicitudActual.current++ }
++    // Los puntos y el tipo de vehículo son los únicos datos de la consulta.
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [origen, destino, tipoVehiculo])
 +
    async function calcularRuta(): Promise<void> {
      if (!origen || !destino) return
++    const solicitud = ++solicitudActual.current
      setCalculando(true)
      setErrorRuta(null)
++    setErrorTrazado(false)
      setRuta(null)
 +    limpiarLineaRuta()
      try {
        const respuesta = await estimarRuta({
          origen_latitud: origen.lat,
-@@ -301,9 +340,14 @@ export function PanelRutasYDirecciones() {
+@@ -301,11 +359,24 @@ export function PanelRutasYDirecciones() {
          destino_longitud: destino.lon,
          tipo_vehiculo: tipoVehiculo,
        } satisfies ConsultaQuery<OpEstimacion>)
 -      if (respuesta.cuerpo) setRuta({ status: respuesta.status, resultado: respuesta.cuerpo })
-+      if (respuesta.cuerpo && mostrarLineaRuta(origen, destino)) {
++      const puntosActuales = obtenerEstadoMapa().puntos
++      if (solicitud === solicitudActual.current && respuesta.cuerpo && puntosActuales['origen-ruta'] === origen && puntosActuales['destino-ruta'] === destino) {
 +        setRuta({ status: respuesta.status, resultado: respuesta.cuerpo })
++        try {
++          const trazado = await obtenerTrazado(origen, destino)
++          if (solicitud === solicitudActual.current) mostrarLineaRuta(origen, destino, trazado)
++        } catch {
++          const actuales = obtenerEstadoMapa().puntos
++          if (solicitud === solicitudActual.current && actuales['origen-ruta'] === origen && actuales['destino-ruta'] === destino) setErrorTrazado(true)
++        }
 +      }
      } catch (error) {
 -      setErrorRuta(normalizarError(error))
 +      const puntosActuales = obtenerEstadoMapa().puntos
-+      if (puntosActuales['origen-ruta'] === origen && puntosActuales['destino-ruta'] === destino) {
++      if (solicitud === solicitudActual.current && puntosActuales['origen-ruta'] === origen && puntosActuales['destino-ruta'] === destino) {
 +        setErrorRuta(normalizarError(error))
 +      }
      } finally {
-       setCalculando(false)
+-      setCalculando(false)
++      if (solicitud === solicitudActual.current) setCalculando(false)
      }
-@@ -356,7 +400,7 @@ export function PanelRutasYDirecciones() {
+   }
+ 
+@@ -340,6 +411,7 @@ export function PanelRutasYDirecciones() {
+       <section className="subpanel">
+         <h2>Estimación de ruta</h2>
+         <p className="nota">GET /api/v1/rutas/estimacion</p>
++        <p className="nota">Marcá el origen y el destino en el mapa. La ruta se calcula automáticamente.</p>
+         <div className="ruta-puntos">
+           <div>
+             <button type="button" className={modo === 'origen-ruta' ? 'btn-seleccionado' : ''} onClick={() => setModoClick(modo === 'origen-ruta' ? 'ninguno' : 'origen-ruta')}>
+@@ -356,7 +428,7 @@ export function PanelRutasYDirecciones() {
          </div>
          <label className="campo">
            Perfil de vehículo
 -          <select value={tipoVehiculo} onChange={(e) => setTipoVehiculo(e.target.value as TipoVehiculo)}>
-+          <select value={tipoVehiculo} onChange={(e) => { setTipoVehiculo(e.target.value as TipoVehiculo); setRuta(null); limpiarLineaRuta() }}>
++          <select value={tipoVehiculo} onChange={(e) => { setTipoVehiculo(e.target.value as TipoVehiculo); setRuta(null); setErrorTrazado(false); limpiarLineaRuta() }}>
              <option value="AUTO">AUTO</option>
              <option value="MOTO">MOTO</option>
            </select>
-@@ -371,6 +415,7 @@ export function PanelRutasYDirecciones() {
+@@ -371,6 +443,8 @@ export function PanelRutasYDirecciones() {
              <p>Distancia: <strong>{ruta.resultado.distancia_estimada_km} km</strong></p>
              <p>ETA: <strong>{ruta.resultado.eta_minutos} min</strong></p>
              <p>Fuente: <code>{ruta.resultado.fuente}</code></p>
-+            <p className="nota">La línea azul es una referencia en línea recta. M4 estima distancia y tiempo, pero no devuelve un recorrido por calles.</p>
++            <p className="nota">M4 estima distancia y tiempo. La línea por calles la calcula OSRM con Internet a partir del origen y destino seleccionados.</p>
++            {errorTrazado && <p className="aviso" role="alert">No se pudo dibujar la ruta por calles. Revisá la conexión a Internet y volvé a intentar.</p>}
            </div>
          )}
        </section>
