@@ -100,14 +100,15 @@ public class DriverOfferService {
         PuntoViaje origen = new PuntoViaje(lote.origenLatitud(), lote.origenLongitud(), null);
         PuntoViaje destino = new PuntoViaje(lote.destinoLatitud(), lote.destinoLongitud(), null);
         return transactions.executeInTransaction(() -> {
-            for (LoteOfertas.Oferta oferta : lote.ofertas()) {
-                if (drivers.findById(oferta.conductorId()).isEmpty())
-                    throw new DriverNotFoundException(oferta.conductorId());
+            for (UUID driverId : new java.util.TreeSet<>(seenDrivers)) {
+                if (drivers.findByIdWithPessimisticLock(driverId).isEmpty())
+                    throw new DriverNotFoundException(driverId);
             }
             List<Solicitud> accepted = new ArrayList<>(), toInsert = new ArrayList<>();
             for (LoteOfertas.Oferta oferta : lote.ofertas()) {
                 Solicitud candidate = new Solicitud(UUID.randomUUID(), oferta.conductorId(), oferta.ofertaId(), null, lote.solicitudId(),
-                        TIPO_SERVICIO_POR_DEFECTO, origen, destino, EstadoSolicitud.PENDIENTE, lote.venceEn(), null, null, now, 0,
+                        TIPO_SERVICIO_POR_DEFECTO, origen, destino, EstadoSolicitud.PENDIENTE,
+                        lote.venceEn().truncatedTo(java.time.temporal.ChronoUnit.MICROS), null, null, now, 0,
                         lote.tipoVehiculo());
                 Solicitud existing = duplicateOf(candidate);
                 if (existing != null) { accepted.add(existing); continue; }

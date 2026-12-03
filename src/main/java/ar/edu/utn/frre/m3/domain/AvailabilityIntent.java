@@ -215,7 +215,7 @@ public class AvailabilityIntent {
     public boolean effectiveAvailable() { return available && !occupied; }
 
     /**
-     * Marca al conductor OCUPADO (aceptación confirmada por M5). Sube {@code desiredVersion} para que la cola de
+     * Marca al conductor OCUPADO; el caso de uso valida la transición antes de llamar. Sube {@code desiredVersion} para que la cola de
      * salida lleve el cambio a M4. Devuelve {@code false} si ya estaba ocupado (no cambia nada).
      */
     public boolean occupy(Instant now) {

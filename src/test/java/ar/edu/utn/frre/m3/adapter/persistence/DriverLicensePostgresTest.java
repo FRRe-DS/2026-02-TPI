@@ -37,6 +37,8 @@ class DriverLicensePostgresTest {
     @Autowired SpringDataDriverRepository drivers;
     @Autowired RegisterDriverLicenseUseCase licenses;
     @Autowired DocumentRepository documents;
+    @Autowired ar.edu.utn.frre.m3.application.solicitud.DriverOfferService offerService;
+    @Autowired ar.edu.utn.frre.m3.application.solicitud.SolicitudRepository offers;
 
     @Test
     void renewalRespectsPartialUniqueIndexAndRetainsPreviousRow() {
@@ -57,5 +59,21 @@ class DriverLicensePostgresTest {
         assertEquals(first.getId(), history.get(1).getId());
         assertFalse(history.get(1).isCurrent());
         assertTrue(history.get(0).isCurrent());
+    }
+
+    @Test
+    void offerTypeAndIdenticalReplayRespectPostgresTimestampPrecision() {
+        UUID driver = UUID.randomUUID();
+        Instant now = Instant.now();
+        drivers.saveAndFlush(new DriverJpaEntity(driver, "postgres-offer-" + driver, "Prueba", "PENDING", 1L, now, now));
+        Instant until = now.plusSeconds(60).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusNanos(123456789);
+        var batch = new ar.edu.utn.frre.m3.application.solicitud.LoteOfertas(UUID.randomUUID(), -27.45, -58.98, -27.46, -58.97,
+                "MOTO", List.of(new ar.edu.utn.frre.m3.application.solicitud.LoteOfertas.Oferta(UUID.randomUUID(), driver)), until);
+        UUID first = offerService.receiveBatch(batch).getFirst().id();
+        assertEquals(first, offerService.receiveBatch(batch).getFirst().id());
+        var stored = offers.findByDriver(driver);
+        assertEquals(1, stored.size());
+        assertEquals("MOTO", stored.getFirst().tipoVehiculo());
+        assertEquals(until.truncatedTo(java.time.temporal.ChronoUnit.MICROS), stored.getFirst().venceEn());
     }
 }

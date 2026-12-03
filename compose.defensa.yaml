@@ -14,6 +14,9 @@ services:
       OIDC_TECH_TOKEN_URI: http://keycloak:8080/realms/ds-2026-realm/protocol/openid-connect/token
       OIDC_TECH_CLIENT_ID: m3-m4-demo
       OIDC_TECH_CLIENT_SECRET: ${M3_TECH_SECRET:?Ejecutar bash scripts/defensa.sh iniciar}
+      DEMO_M4_PROXY_SECRET: ${M3_TECH_SECRET}
+      DEMO_M4_CLIENT_SECRET: ${M4_CLIENT_SECRET:?Ejecutar bash scripts/defensa.sh iniciar}
+      LOCATION_SIMULATOR_INTERVAL_MS: "2000"
       M6_SYNC_ENABLED: "false"
       M6_EVENTS_ENABLED: "false"
       DEMO_ACCESS_ENABLED: "false"
@@ -22,8 +25,10 @@ services:
         condition: service_healthy
 
   m4:
-    # Imagen oficial G03. Fija para que la demo no cambie si publican otro latest.
-    image: ghcr.io/frre-ds/m4-g03@sha256:46f0f337691429d5d6d7db900fd201b1323af12b1576bd0d11b3236652d15d81
+    # Se construye desde la copia local del repositorio oficial del grupo 3.
+    image: m4-g03-defensa:local
+    build:
+      context: ${M4_SOURCE_DIR:-../M4-GRUPO-3}
     restart: unless-stopped
     ports:
       - "8004:8000"
@@ -56,14 +61,18 @@ services:
     networks: [m3_network]
 
   m4-front:
-    # Front oficial de M4 (G03, simulador con mapa) publicado por su CI; fijado por digest.
+    # Front oficial de la misma copia local de M4.
     # nginx sirve la app y reenvía /api y /health a la API de M4. Se abre en http://localhost:8040
-    image: ghcr.io/frre-ds/m4-g03-front@sha256:01f6ff738ee6abfee3e2a42f48b9abf81882241a8bc26e2a20da8582797d4295
+    image: m4-g03-front-defensa:local
+    build:
+      context: ${M4_SOURCE_DIR:-../M4-GRUPO-3}/frontend
     restart: unless-stopped
     ports:
-      - "8040:8080"
+      - "127.0.0.1:8040:8080"
     environment:
       API_UPSTREAM: http://m4:8000
+      M4_INTERNAL_PROXY_SECRET: ${M3_TECH_SECRET}
+      NGINX_ENVSUBST_FILTER: 'API_UPSTREAM|M4_INTERNAL_PROXY_SECRET'
     depends_on:
       m4:
         condition: service_healthy

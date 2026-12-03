@@ -2,8 +2,10 @@ package ar.edu.utn.frre.m3.adapter.rest.contract;
 
 import ar.edu.utn.frre.m3.application.calificacion.CalificacionConductor;
 import ar.edu.utn.frre.m3.application.calificacion.DriverRatingService;
+import ar.edu.utn.frre.m3.application.port.DriverRepository;
 import ar.edu.utn.frre.m3.application.usecase.CustomerRatingService;
 import ar.edu.utn.frre.m3.domain.CustomerRating;
+import ar.edu.utn.frre.m3.domain.exception.DriverNotFoundException;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -27,10 +29,12 @@ public class CalificacionesContractController {
 
     private final DriverRatingService ratings;
     private final CustomerRatingService customerRatings;
+    private final DriverRepository drivers;
 
-    public CalificacionesContractController(DriverRatingService ratings, CustomerRatingService customerRatings) {
+    public CalificacionesContractController(DriverRatingService ratings, CustomerRatingService customerRatings, DriverRepository drivers) {
         this.ratings = ratings;
         this.customerRatings = customerRatings;
+        this.drivers = drivers;
     }
 
     @PostMapping("/api/v1/conductores/{idConductor}/calificaciones")
@@ -38,7 +42,8 @@ public class CalificacionesContractController {
         ContractJson.requireObject(body);
         UUID idViaje = ContractJson.uuid(body, "id_viaje");
         int puntaje = ContractJson.integer(body, "puntaje");
-        return ResponseEntity.status(HttpStatus.CREATED).body(CalificacionJson.of(ratings.rate(idConductor, idViaje, puntaje)));
+        CalificacionConductor saved = ratings.rate(idConductor, idViaje, puntaje);
+        return ResponseEntity.status(HttpStatus.CREATED).eTag(driverVersion(idConductor)).body(CalificacionJson.of(saved));
     }
 
     @PostMapping("/api/v1/conductores/{idConductor}/calificaciones-cliente")
@@ -56,7 +61,11 @@ public class CalificacionesContractController {
             comentario = commentNode.asText();
         }
         CustomerRating saved = customerRatings.rateFromContract(idConductor, idViaje, idCliente, puntaje, comentario);
-        return ResponseEntity.status(HttpStatus.CREATED).body(CalificacionClienteJson.of(saved));
+        return ResponseEntity.status(HttpStatus.CREATED).eTag(driverVersion(idConductor)).body(CalificacionClienteJson.of(saved));
+    }
+
+    private String driverVersion(UUID driverId) {
+        return Long.toString(drivers.findById(driverId).orElseThrow(() -> new DriverNotFoundException(driverId)).getVersion());
     }
 
     public record CalificacionJson(UUID id, @JsonProperty("id_viaje") UUID idViaje, @JsonProperty("id_conductor") UUID idConductor,

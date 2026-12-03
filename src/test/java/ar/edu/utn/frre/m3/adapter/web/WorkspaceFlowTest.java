@@ -50,6 +50,11 @@ class WorkspaceFlowTest {
         mvc.perform(get("/login/m1"))
             .andExpect(status().isOk()).andExpect(content().string(containsString("M1 no está iniciado")));
     }
+    @Test void simulatedDriverRatingIsUnavailableOutsideDefense() throws Exception {
+        mvc.perform(post("/ui/customer-ratings/demo-conductor").with(user(subject).roles("DRIVER")).with(csrf())
+                .param("trip", "1").param("score", "5"))
+                .andExpect(status().isNotFound());
+    }
     @Test void rendersEveryIntegratedScreen() throws Exception {
         for(String path : new String[]{"/ui/profile","/ui/vehicles","/ui/documents","/ui/availability","/ui/qualification",
                 "/ui/operator/drivers","/ui/operator/drivers/"+driverId,"/ui/customer-ratings","/ui/register","/ui/drivers/"+driverId+"/documents"}) {
@@ -100,6 +105,34 @@ class WorkspaceFlowTest {
         mvc.perform(get("/ui").with(user("admin-only").roles("ADMIN")))
             .andExpect(status().is3xxRedirection())
             .andExpect(redirectedUrl("/ui/operator/drivers"));
+    }
+    @Test void documentFormsRejectInvalidDataBeforeSaving() throws Exception {
+        mvc.perform(post("/ui/drivers/{id}/documents", driverId).with(user(subject).roles("DRIVER")).with(csrf())
+                .param("documentNumber", "!!!").param("issuedAt", "2020-01-01").param("validUntil", "2021-01-01")
+                .param("serviceTypes", "AUTO").param("expectedVersion", "1"))
+            .andExpect(status().isOk()).andExpect(model().attributeHasFieldErrors("form", "documentNumber"));
+        mvc.perform(post("/ui/drivers/{id}/documents", driverId).with(user(subject).roles("DRIVER")).with(csrf())
+                .param("documentNumber", "LIC-123").param("issuedAt", "2020-02-01").param("validUntil", "2020-01-01")
+                .param("serviceTypes", "AUTO").param("expectedVersion", "1"))
+            .andExpect(status().isOk()).andExpect(model().attributeHasFieldErrors("form", "validUntil"));
+        assertTrue(documents.findLicensesByDriverId(driverId).isEmpty());
+
+        mvc.perform(post("/ui/vehicles").with(user(subject).roles("DRIVER")).with(csrf())
+                .param("type", "AUTO").param("plate", "AB123CD").param("make", "Toyota").param("model", "Corolla")
+                .param("year", "2022").param("version", "1"))
+            .andExpect(flash().attributeExists("success"));
+        UUID vehicleId = vehicles.findByDriverId(driverId).getFirst().getId();
+        mvc.perform(post("/ui/documents/vehicle").with(user(subject).roles("DRIVER")).with(csrf())
+                .param("vehicleId", vehicleId.toString()).param("documentType", "INSURANCE")
+                .param("documentNumber", "POL-123").param("issuingEntity", "123")
+                .param("issuedAt", "2020-01-01").param("validUntil", "2021-01-01"))
+            .andExpect(redirectedUrl("/ui/documents")).andExpect(flash().attributeExists("error"));
+        mvc.perform(post("/ui/documents/vehicle").with(user(subject).roles("DRIVER")).with(csrf())
+                .param("vehicleId", vehicleId.toString()).param("documentType", "INSURANCE")
+                .param("documentNumber", "POL-123").param("issuingEntity", "Aseguradora")
+                .param("issuedAt", "2020-02-01").param("validUntil", "2020-01-01"))
+            .andExpect(redirectedUrl("/ui/documents")).andExpect(flash().attributeExists("error"));
+        assertTrue(documents.findByVehicleIdOrderByRevisionDesc(vehicleId).isEmpty());
     }
     @Test void vehicleDocumentReviewAndAvailabilityPersistThroughWebForms() throws Exception {
         mvc.perform(post("/ui/vehicles").with(user(subject).roles("DRIVER")).with(csrf())

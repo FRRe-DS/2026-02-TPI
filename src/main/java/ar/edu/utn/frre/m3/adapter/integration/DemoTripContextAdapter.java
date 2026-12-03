@@ -17,13 +17,19 @@ public class DemoTripContextAdapter implements TripContextPort {
 
     @Override
     public TripContext completedTrip(String tripId, UUID driverId) {
-        if (!DRIVER_ID.equals(driverId))
-            throw new DomainValidationException("El viaje de demostración pertenece a otro conductor.");
-        String state = switch (tripId) {
-            case "demo-completado-1" -> "COMPLETED";
-            case "demo-pendiente-1" -> "IN_PROGRESS";
-            default -> throw new DomainValidationException("Ese viaje no existe en los datos locales de demostración.");
-        };
-        return new TripContext(tripId, DRIVER_ID, "cliente-demo-1", state);
+        if (driverId == null || tripId == null) throw new DomainValidationException("Seleccioná un viaje de demostración.");
+        // Los viajes ficticios nuevos incluyen el ID del conductor para evitar que otro los use.
+        for (int number = 1; number <= 3; number++) {
+            if (tripId.equals("demo-completado-" + number + "-" + driverId))
+                return new TripContext(tripId, driverId, "cliente-demo-" + number, "COMPLETED");
+        }
+        if (tripId.equals("demo-pendiente-1-" + driverId))
+            return new TripContext(tripId, driverId, "cliente-demo-1", "IN_PROGRESS");
+        // Mantiene compatibles los ejemplos anteriores para la conductora original.
+        if (DRIVER_ID.equals(driverId) && tripId.equals("demo-completado-1"))
+            return new TripContext(tripId, driverId, "cliente-demo-1", "COMPLETED");
+        if (DRIVER_ID.equals(driverId) && tripId.equals("demo-pendiente-1"))
+            return new TripContext(tripId, driverId, "cliente-demo-1", "IN_PROGRESS");
+        throw new DomainValidationException("Ese viaje de demostración no corresponde a este conductor.");
     }
 }

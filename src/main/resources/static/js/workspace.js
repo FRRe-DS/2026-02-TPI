@@ -65,3 +65,29 @@ for (const form of document.querySelectorAll('[data-document-review-form]')) {
   decision.addEventListener('change', updateReasonRequirement);
   updateReasonRequirement();
 }
+
+// Ayuda en pantalla; M3 vuelve a comprobar los mismos datos antes de guardarlos.
+for (const form of document.querySelectorAll('[data-document-form]')) {
+  const number = form.querySelector('[data-document-number]');
+  const issuer = form.querySelector('[data-document-issuer]');
+  const issued = form.querySelector('[data-document-issued]');
+  const expiry = form.querySelector('[data-document-expiry]');
+  const validate = () => {
+    const value = number.value.trim();
+    const validNumber = /^(?=.*[0-9])[\p{L}\p{N} ./_-]{3,80}$/u.test(value);
+    number.setCustomValidity(value && !validNumber
+      ? 'Ingresá de 3 a 80 caracteres e incluí al menos un número. Usá letras, espacios, puntos, guiones o barras.' : '');
+    if (issuer) {
+      const name = issuer.value.trim();
+      const validIssuer = /^(?=.*\p{L})[\p{L}\p{N} .,'&/-]{2,100}$/u.test(name);
+      issuer.setCustomValidity(name && !validIssuer ? 'La entidad emisora debe contener letras.' : '');
+    }
+    issued.setCustomValidity(issued.value && issued.max && issued.value > issued.max
+      ? 'La fecha de emisión no puede ser futura.' : '');
+    expiry.setCustomValidity(issued.value && expiry.value && expiry.value <= issued.value
+      ? 'El vencimiento debe ser posterior a la emisión.' : '');
+  };
+  form.addEventListener('input', validate);
+  form.addEventListener('change', validate);
+  validate();
+}

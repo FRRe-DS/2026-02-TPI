@@ -16,8 +16,8 @@ public class OpenApiConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("M3 — Conductores y Vehículos")
-                        .version("0.2.0")
-                        .description("Microservicio M3 de Conductores y Vehículos del TPI Plataforma distribuida de movilidad urbana."))
+                        .version("3.0.1")
+                        .description("M3: adaptación a la propuesta 3.0.1 del PR 22, commit f8b73fb. Pendiente de aprobación al adoptarla."))
                 .servers(List.of(
                         new Server().url("http://localhost:3003").description("Local Development Server")
                 ));

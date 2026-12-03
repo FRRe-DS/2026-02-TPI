@@ -79,6 +79,9 @@ final class ContractJson {
         if (value == null || !value.isIntegralNumber()) {
             throw new IllegalArgumentException(field + " debe ser un número entero.");
         }
+        if (!value.canConvertToInt()) {
+            throw new ar.edu.utn.frre.m3.domain.exception.DomainValidationException(field + " está fuera del rango permitido.");
+        }
         return value.asInt();
     }
 

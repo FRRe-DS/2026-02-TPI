@@ -5,10 +5,38 @@ cd "$(dirname "$0")/.."
 # Git Bash en Windows reescribe las rutas de los volúmenes (-v "$PWD/...") y Docker no las encuentra.
 export MSYS_NO_PATHCONV=1
 M4_IMAGE=ghcr.io/frre-ds/m4-g03@sha256:46f0f337691429d5d6d7db900fd201b1323af12b1576bd0d11b3236652d15d81
+M4_COMMIT=7038a80c75afbe0a2261d4ff552b2b41b7444a74
 COMPOSE=(docker compose --env-file .env.defensa -f compose.yaml -f compose.defensa.yaml)
 
 case "${1:-iniciar}" in
   iniciar|preparar)
+    m4_source=${M4_SOURCE_DIR:-../M4-GRUPO-3}
+    if [[ ! -e "$m4_source" ]]; then
+      echo 'Descargando M4 del grupo 3. La primera vez se necesita Internet...'
+      # Descarga primero en una carpeta temporal para no dejar una copia incompleta si falla.
+      (
+        m4_tmp=$(mktemp -d "$(dirname "$m4_source")/.m4-descarga.XXXXXX")
+        trap 'rm -rf -- "$m4_tmp"' EXIT
+        git clone --quiet https://github.com/FRRe-DS/2026-03-TPI.git "$m4_tmp/repo"
+        git -C "$m4_tmp/repo" checkout --quiet --detach "$M4_COMMIT"
+        mv "$m4_tmp/repo" "$m4_source"
+      )
+    fi
+    if [[ ! -f "$m4_source/Dockerfile" ]]; then
+      echo "La carpeta $m4_source ya existe, pero no contiene M4. No se modificó; revisá la ruta." >&2
+      exit 1
+    fi
+    # Aplica sólo nuestros cambios de interfaz sobre la copia de M4, sin pisar cambios ajenos.
+    m4_patch="$PWD/integracion/m4-frontend.patch"
+    if git -C "$m4_source" apply --reverse --check "$m4_patch" 2>/dev/null; then
+      echo 'La interfaz integrada de M4 ya está preparada.'
+    elif git -C "$m4_source" apply --check "$m4_patch" 2>/dev/null; then
+      git -C "$m4_source" apply "$m4_patch"
+      echo 'Interfaz integrada de M4 preparada.'
+    else
+      echo 'No se pudo aplicar la interfaz de M4 sin pisar cambios existentes. Revisá la copia de M4 y docs/defensa.md.' >&2
+      exit 1
+    fi
     if [[ ! -s .env.defensa ]]; then
       (umask 077; docker run --rm --entrypoint python "$M4_IMAGE" -c \
         'import secrets; print("M3_TECH_SECRET=" + secrets.token_hex(24))' > .env.defensa.tmp)
@@ -50,10 +78,8 @@ PY
     "${COMPOSE[@]}" up -d --wait m4-postgres > /dev/null
     if ! "${COMPOSE[@]}" exec -T -e PGPASSWORD="$tech_secret" m4-postgres \
         psql -h m4-postgres -U m4_local -d m4_db -c 'select 1' > /dev/null 2>&1; then
-      echo 'La base de M4 tenía la contraseña de un .env.defensa anterior: se recrea (datos de demo de M4).'
-      "${COMPOSE[@]}" rm -sf m4-front m4 m4-postgres > /dev/null
-      project=$("${COMPOSE[@]}" config | sed -n 's/^name: //p' | head -1)
-      docker volume rm "${project}_m4_defensa_data" > /dev/null
+      echo 'La contraseña de la base de M4 no coincide con .env.defensa. Se conservó el volumen; revisá la configuración antes de continuar.' >&2
+      exit 1
     fi
     if docker inspect m1-keycloak-local > /dev/null 2>&1; then
       "${COMPOSE[@]}" up -d keycloak > /dev/null
@@ -66,19 +92,19 @@ PY
         sleep 2
       done
       if [[ "$code" != 200 || "$realm_before" != "$realm_after" ]]; then
-        echo 'Keycloak tenía un realm anterior (otro .env.defensa o cambios en el repo): se recrea con el actual.'
-        docker rm -f m1-keycloak-local > /dev/null
+        echo 'Keycloak tiene un realm anterior; no se reemplaza para conservar sus datos.' >&2
+        echo 'Revisá el contenedor anterior antes de crear el nuevo realm.' >&2
+        exit 1
       fi
     fi
     chmod 755 .local/defensa/keycloak
     chmod 644 .local/defensa/keycloak/realm-m3-local.json
-    if [[ "${1:-iniciar}" == preparar ]] || ! docker image inspect m3-defensa:local > /dev/null 2>&1; then
-      "${COMPOSE[@]}" build m3-app
-    fi
+    # Docker reutiliza las capas que no cambiaron y reconstruye los módulos actualizados.
+    "${COMPOSE[@]}" build m3-app m4 m4-front
     "${COMPOSE[@]}" up -d --no-build --wait --wait-timeout 300
     "${COMPOSE[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U m3_user -d m3_db < scripts/seed-local.sql
     echo 'Listo. M3: http://localhost:3003 · DRIVER: m3-driver · OPERATOR: m3-operator'
-    echo 'M1 (Keycloak): http://localhost:8080/admin · M4 (front): http://localhost:8040 · token para M4: bash scripts/defensa.sh token-m4'
+    echo 'M1 (Keycloak): http://localhost:8080/admin · M4 (front): http://localhost:8040'
     echo 'Guía y contraseñas de prueba: docs/defensa.md'
     ;;
   estado)
@@ -91,13 +117,26 @@ PY
     "${COMPOSE[@]}" exec -T postgres pg_isready -U m3_user -d m3_db
     ;;
   logs) "${COMPOSE[@]}" logs -f --tail=30 m3-app m4 ;;
+  interfaz-m4)
+    "${COMPOSE[@]}" up -d --wait --wait-timeout 120 m4-front
+    echo 'Interfaz oficial M4: http://localhost:8040'
+    ;;
   token-m4)
-    # JWT de 5 minutos del cliente grupo-03 para pegar en el campo "Token" del front de M4.
+    if [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v wl-copy > /dev/null; then
+      COPY=(wl-copy)
+    elif [[ -n "${DISPLAY:-}" ]] && command -v xclip > /dev/null; then
+      COPY=(xclip -selection clipboard)
+    else
+      echo 'Abrí una terminal gráfica con wl-copy o xclip para copiar el token.' >&2
+      exit 1
+    fi
+    # El token va al portapapeles y no se imprime en la terminal.
     secret=$(grep '^M4_CLIENT_SECRET=' .env.defensa | cut -d= -f2-)
     curl --fail --silent --show-error http://localhost:8080/realms/ds-2026-realm/protocol/openid-connect/token \
       -d grant_type=client_credentials -d client_id=grupo-03 --data-urlencode "client_secret=$secret" \
-      | sed -E 's/.*"access_token":"([^"]+)".*/\1/'
+      | sed -E 's/.*"access_token":"([^"]+)".*/\1/' | "${COPY[@]}"
+    echo 'Token de prueba copiado. Pegalo en la interfaz M4: http://localhost:8040'
     ;;
   parar) "${COMPOSE[@]}" stop ;;
-  *) echo 'Uso: bash scripts/defensa.sh iniciar|preparar|estado|logs|token-m4|parar' >&2; exit 1 ;;
+  *) echo 'Uso: bash scripts/defensa.sh iniciar|preparar|estado|logs|interfaz-m4|token-m4|parar' >&2; exit 1 ;;
 esac
