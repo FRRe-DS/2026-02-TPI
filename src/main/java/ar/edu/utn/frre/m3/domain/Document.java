@@ -94,11 +94,31 @@ public class Document {
     }
 
     /** Crea una licencia actual y pendiente de revisión, con al menos un servicio habilitado. */
+    /*LICENSE
+    INSURANCE
+    VEHICLE_REGISTRATION  pero en mi HU creo DocumentType.LICENSE
+    driverId         = conductor 123
+    documentNumber   = "B1-999999"
+    issuedAt         = fecha emisión
+    validUntil       = vencimiento
+    serviceTypes     = [AUTO]
+    storageReference = null
+    revision         = 2
+    driverVersion    = 4*/
     public static Document createPendingLicense(UUID driverId, String documentNumber,
                                                 Instant issuedAt, Instant validUntil,
                                                 Set<ServiceType> serviceTypes,
                                                 String storageReference, int revision,
                                                 long driverVersion) {
+                                                    /*“Una licencia tiene que habilitar por lo menos un servicio.”
+                                                        O sea:
+                                                        []       ❌
+                                                       [AUTO]   ✅
+                                                        [MOTO]   ✅
+                                                        [AUTO,MOTO] ✅ 
+                                                        “Esto es lógica de negocio porque una licencia no puede existir sin habilitar 
+                                                        al menos un servicio. Tiene que permitir AUTO, MOTO o ambos.”*/
+                                                    
         if (serviceTypes == null || serviceTypes.isEmpty()) {
             throw new DomainValidationException("License must allow at least one service type");
         }
@@ -106,6 +126,7 @@ public class Document {
             throw new DomainValidationException("License number must be between 1 and 80 characters");
         }
         // vehicleId es null porque la licencia pertenece al conductor, no a un vehículo.
+        /*Ahora crea el Document */
         return new Document(UUID.randomUUID(), driverId, null, DocumentType.LICENSE,
                 documentNumber.trim(), null, issuedAt, validUntil, storageReference, revision,
                 DocumentStatus.PENDING, true, driverVersion, null, null, null, Instant.now(), serviceTypes);

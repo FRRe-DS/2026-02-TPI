@@ -37,7 +37,16 @@ public class RegisterDriverLicenseService implements RegisterDriverLicenseUseCas
 
     @Override
     public Document register(RegisterDriverLicenseCommand command) {
+        /* recibe el comando que acabamos de crear
+        RegisterDriverLicenseCommand
+        ├── driverId
+        ├── documentNumber
+        ├── issuedAt
+        ├── validUntil
+        ├── serviceTypes
+        └── expectedVersion */
         Objects.requireNonNull(command);
+        /*“Todo lo que haga dentro tiene que ocurrir como una sola operación.” */
         return unitOfWork.executeInTransaction(() -> {
             // La transacción bloquea al conductor para que dos renovaciones no usen la misma revisión.
             Driver driver = drivers.findByIdWithPessimisticLock(command.driverId())
@@ -63,14 +72,17 @@ public class RegisterDriverLicenseService implements RegisterDriverLicenseUseCas
 
             // Si no hay licencia actual, buscamos el máximo del historial para no repetir una revisión.
             Document previous = documents.findCurrentLicenseByDriverId(driver.getId()).orElse(null);
+            /* si nunca tuvo licencia. */
             int revision = previous == null
                     ? documents.findLicensesByDriverId(driver.getId()).stream()
                             .mapToInt(Document::getRevision).max().orElse(0) + 1
                     : previous.getRevision() + 1;
+                    /*Crea la nueva licencia */
             Document next = Document.createPendingLicense(driver.getId(), command.documentNumber(),
                     command.issuedAt(), command.validUntil(), command.serviceTypes(),
                     command.storageReference(), revision, driver.getVersion() + 1);
-
+            /* “Cuando se renueva la licencia no eliminamos la anterior; 
+            la marcamos como no actual y conservamos la trazabilidad histórica.”*/
             if (previous != null) {
                 // La revisión anterior sigue en el historial, pero deja de ser la actual.
                 previous.markAsNonCurrent();
@@ -80,6 +92,7 @@ public class RegisterDriverLicenseService implements RegisterDriverLicenseUseCas
             driver.returnToPendingReview("Nueva licencia presentada, pendiente de revisión administrativa");
             driver.incrementVersion();
             drivers.save(driver);
+            /*Guardar licencia nueva */
             Document created = documents.save(next);
             // Guardamos la referencia para reconocer futuros reintentos de la API.
             if (command.idempotencyKey() != null) {
@@ -87,6 +100,7 @@ public class RegisterDriverLicenseService implements RegisterDriverLicenseUseCas
                         driver.getId().toString(), "POST", path, command.requestHash(),
                         201, created.getId().toString(), Instant.now()));
             }
+            /*Retorna el documento creado que representa la licencia recién creada. */
             return created;
         });
     }
