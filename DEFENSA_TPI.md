@@ -167,8 +167,12 @@ Si M4 falla, disponibilidad queda `RETRYING` y, tras los intentos limitados, `FA
 2. Abrir M4 en `http://localhost:8040` y recargar la página.
 3. En **Conductores y Estado** aparece el nombre, disponibilidad y última ubicación de la sesión de M3. El mapa muestra ese conductor sin agregarlo manualmente.
 4. El backend de M3 genera y manda la posición aproximadamente cada dos segundos. El panel de M4 consulta los datos de la sesión también cada dos segundos. La ubicación mostrada se obtiene de M3; el indicador confirma el último envío a M4.
-5. Para cambiar la disponibilidad, usar el enlace **Cambiar disponibilidad en M3**. El simulador independiente de M4 queda dentro de una sección opcional y no es necesario para la integración.
+5. Para cambiar la disponibilidad, usar el enlace **Cambiar disponibilidad en M3**. La pantalla muestra los datos de la sesión de M3.
 6. En **Cercanos y Reservas** se usa al principio la ubicación de la sesión como origen y se buscan conductores automáticamente cada diez segundos. Se puede elegir otro origen en el mapa. M4 verifica la disponibilidad y consulta M3; el UUID se completa con el conductor de la sesión para las operaciones que lo necesiten.
+
+En **Rutas y Direcciones**, al elegir origen y destino y pulsar **Calcular ruta**, el mapa muestra una línea azul discontinua entre ambos puntos. Es sólo una referencia en línea recta: M4 devuelve una estimación de distancia y tiempo, pero no un trazado por calles. Si se cambia un punto, la línea se borra hasta calcular de nuevo.
+
+En **Salud y Logs**, la interfaz consulta automáticamente si el backend de M4 está activo y listo. Su panel de logs registra las operaciones hechas desde esa pantalla; los envíos que llegan desde M3 se revisan con `bash scripts/defensa.sh logs` en la carpeta `APLICACION`.
 
 Para mostrar más resultados, con los servicios levantados ejecutar una vez:
 
@@ -182,7 +186,7 @@ Se puede volver a ejecutar el comando después de reiniciar M4: no duplica los p
 
 **Acceso automático:** el proxy local de la interfaz comprueba que exista una sesión de conductor en M3 y obtiene los tokens desde el backend, sin mostrarlos al navegador ni pedir que se copien. El token se usa para las solicitudes a M4 y se renueva automáticamente. Si la sesión vence, volver a iniciar sesión en M3 y recargar M4. Esta ayuda está habilitada sólo en el perfil local `defensa`.
 
-El simulador de la interfaz de M4 no puede cambiar la ubicación ni el estado de conductores que ya existen en M3: así no pisa los datos que M3 envía. Puede seguir utilizándose para conductores de prueba propios del simulador.
+La interfaz de M4 no modifica directamente la ubicación ni el estado de conductores que ya existen en M3: así no pisa los datos que M3 envía.
 
 Comprobación local del 02/12: M4 recibió la ubicación de Carlos desde M3. Con Ana, uno de los ejemplos, se cambió el estado en M3: al quedar no disponible desapareció de la búsqueda de M4 y, al volver a disponible, reapareció. Después de la prueba Ana quedó disponible. La búsqueda de autos y motos se verificó también en la interfaz de M4.
 
