@@ -173,7 +173,8 @@ class WorkspaceFlowTest {
         String key=UUID.randomUUID().toString();
         mvc.perform(post("/ui/availability").with(user(subject)).with(csrf()).param("vehicleId",vehicle.getId().toString())
                 .param("connected","true").param("available","true").param("idempotencyKey",key))
-            .andExpect(flash().attributeExists("error"));
+            .andExpect(flash().attribute("error",org.hamcrest.Matchers.startsWith("No podés quedar disponible: ")))
+            .andExpect(flash().attribute("error",org.hamcrest.Matchers.not(containsString("is not qualified"))));
         assertTrue(intents.findByDriverId(driverId).isEmpty());
         // Operator qualification is a separate use case: seed its result to test HU-10's approved path.
         vehicle.setQualificationStatus("APPROVED"); vehicles.saveAndFlush(vehicle);

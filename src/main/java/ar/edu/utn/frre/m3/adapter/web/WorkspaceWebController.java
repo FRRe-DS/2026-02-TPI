@@ -139,7 +139,10 @@ public class WorkspaceWebController {
             availability.execute(new RequestAvailabilityCommand(driverId,vehicleId,connected,available,idempotencyKey,hash,
                     workspace.actor(),UUID.randomUUID().toString()));
             flash.addFlashAttribute("success","Solicitud guardada. La confirmación de M4 sigue pendiente.");
-        } catch(IllegalArgumentException | DomainValidationException | DriverNotQualifiedException | IdempotencyConflictException ex) {
+        } catch(DriverNotQualifiedException ex) {
+            // The exception message is technical (English + driver id); the screen shows only the reason.
+            flash.addFlashAttribute("error","No podés quedar disponible: "+ex.getReason());
+        } catch(IllegalArgumentException | DomainValidationException | IdempotencyConflictException ex) {
             flash.addFlashAttribute("error",ex.getMessage());
         }
         return "redirect:/ui/availability";
