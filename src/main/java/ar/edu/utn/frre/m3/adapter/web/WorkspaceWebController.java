@@ -91,6 +91,7 @@ public class WorkspaceWebController {
     }
     @GetMapping("/ui/documents") public String documents(Model model) {
         Driver driver=workspace.current(); model.addAttribute("driver",driver);
+        model.addAttribute("today", LocalDate.now(ZoneId.of("America/Argentina/Buenos_Aires")));
         model.addAttribute("vehicles",workspace.vehicles(driver.getId()));
         model.addAttribute("documents",workspace.documents(driver.getId()));
         return page(model,"documents","Mi documentación");
@@ -100,12 +101,19 @@ public class WorkspaceWebController {
             @RequestParam String issuingEntity, @RequestParam LocalDate issuedAt, @RequestParam LocalDate validUntil,
             RedirectAttributes flash) {
         try {
-            if(documentType==DocumentType.LICENSE) throw new IllegalArgumentException("Usá el formulario de licencia del conductor.");
-            if(documentNumber.isBlank() || documentNumber.length()>80 || issuingEntity.length()>100)
-                throw new IllegalArgumentException("Revisá el número de documento y la entidad emisora.");
+            if(documentType!=DocumentType.INSURANCE && documentType!=DocumentType.VEHICLE_REGISTRATION)
+                throw new IllegalArgumentException("Seleccioná seguro o cédula del vehículo.");
+            if(!DocumentInputValidator.validNumber(documentNumber))
+                throw new IllegalArgumentException("Ingresá un número de 3 a 80 caracteres que incluya al menos un dígito.");
+            if(!DocumentInputValidator.validIssuer(issuingEntity))
+                throw new IllegalArgumentException("Revisá la entidad emisora: debe contener letras y tener hasta 100 caracteres.");
             ZoneId zone=ZoneId.of("America/Argentina/Buenos_Aires");
+            if(!DocumentInputValidator.validIssueDate(issuedAt, LocalDate.now(zone)))
+                throw new IllegalArgumentException("La fecha de emisión no puede ser futura.");
+            if(!DocumentInputValidator.validPeriod(issuedAt, validUntil))
+                throw new IllegalArgumentException("El vencimiento debe ser posterior a la emisión.");
             vehicleDocuments.registerVehicleDocument(new RegisterVehicleDocumentCommand(workspace.current().getId(),vehicleId,
-                    documentType,documentNumber,issuingEntity,issuedAt.atStartOfDay(zone).toInstant(),
+                    documentType,documentNumber.trim(),issuingEntity.trim(),issuedAt.atStartOfDay(zone).toInstant(),
                     validUntil.plusDays(1).atStartOfDay(zone).toInstant(),null));
             flash.addFlashAttribute("success","Documento registrado y pendiente de revisión.");
         } catch(IllegalArgumentException | DomainValidationException | VehicleForbiddenException | VehicleNotFoundException ex) {

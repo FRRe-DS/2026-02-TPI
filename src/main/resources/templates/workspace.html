@@ -47,11 +47,11 @@
 <p>Registrá o renová tu licencia y consultá todas sus revisiones.</p>
 <a class="button" th:href="@{/ui/drivers/{id}/documents(id=${driver.id})}">Gestionar licencia</a></div>
 <div class="panel"><h2>Documentación del vehículo</h2><p th:if="${#lists.isEmpty(vehicles)}">Primero <a href="/ui/vehicles">registrá un vehículo</a>.</p>
-<form th:unless="${#lists.isEmpty(vehicles)}" method="post" th:action="@{/ui/documents/vehicle}" class="form-grid">
+<form th:unless="${#lists.isEmpty(vehicles)}" method="post" th:action="@{/ui/documents/vehicle}" class="form-grid" data-document-form>
 <label>Vehículo<select name="vehicleId" required><option th:each="v : ${vehicles}" th:value="${v.id}" th:text="${v.plate + ' · ' + v.make}"></option></select></label>
 <label>Documento<select name="documentType"><option value="INSURANCE">Seguro</option><option value="VEHICLE_REGISTRATION">Cédula del vehículo</option></select></label>
-<label>Número<input name="documentNumber" maxlength="80" placeholder="Ej. PÓL-123456" required></label><label>Entidad emisora<input name="issuingEntity" maxlength="100" placeholder="Ej. La Segunda Seguros"></label>
-<label>Emisión<input name="issuedAt" type="date" required></label><label>Vencimiento<input name="validUntil" type="date" required></label>
+<label>Número<input name="documentNumber" minlength="3" maxlength="80" placeholder="Ej. PÓL-123456" data-document-number required><small class="hint">Entre 3 y 80 caracteres, con al menos un número.</small></label><label>Entidad emisora (opcional)<input name="issuingEntity" maxlength="100" placeholder="Ej. La Segunda Seguros" data-document-issuer><small class="hint">Si la completás, debe contener letras.</small></label>
+<label>Emisión<input name="issuedAt" type="date" th:attr="max=${today}" data-document-issued required></label><label>Vencimiento<input name="validUntil" type="date" data-document-expiry required><small class="hint">Debe ser posterior a la emisión. Se permite registrar documentos vencidos.</small></label>
 <button type="submit">Registrar documento</button></form></div>
 <div class="panel" th:replace="~{workspace :: documentHistory}"></div></section>
 <section th:if="${page == 'availability'}"><div class="panel"><h2>Estado de tu solicitud</h2>

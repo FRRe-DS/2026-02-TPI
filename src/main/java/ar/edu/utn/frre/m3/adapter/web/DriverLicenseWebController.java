@@ -7,6 +7,7 @@ import ar.edu.utn.frre.m3.domain.exception.DomainValidationException;
 import ar.edu.utn.frre.m3.domain.exception.VersionMismatchException;
 import jakarta.validation.Valid;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -45,7 +46,14 @@ public class DriverLicenseWebController {
     public String submit(@PathVariable UUID driverId,
             @Valid @ModelAttribute("form") DriverLicenseForm form,
             BindingResult errors, Model model, RedirectAttributes redirect) {
-        if (!errors.hasErrors() && !form.getIssuedAt().isBefore(form.getValidUntil())) {
+        if (!errors.hasFieldErrors("documentNumber") && !DocumentInputValidator.validNumber(form.getDocumentNumber())) {
+            errors.rejectValue("documentNumber", "format", "Ingresá de 3 a 80 caracteres, con al menos un número; podés usar letras, espacios, puntos, guiones y barras.");
+        }
+        if (!errors.hasFieldErrors("issuedAt") && !DocumentInputValidator.validIssueDate(form.getIssuedAt(), LocalDate.now(ARGENTINA))) {
+            errors.rejectValue("issuedAt", "future", "La fecha de emisión no puede ser futura.");
+        }
+        if (!errors.hasFieldErrors("issuedAt") && !errors.hasFieldErrors("validUntil")
+                && !DocumentInputValidator.validPeriod(form.getIssuedAt(), form.getValidUntil())) {
             errors.rejectValue("validUntil", "period", "El vencimiento debe ser posterior a la emisión.");
         }
         if (errors.hasErrors()) {
@@ -72,6 +80,7 @@ public class DriverLicenseWebController {
 
     private void populate(UUID driverId, Model model) {
         model.addAttribute("driver", licenses.driver(driverId));
+        model.addAttribute("today", LocalDate.now(ARGENTINA));
         List<DocumentRow> history = licenses.history(driverId).stream()
                 .map(document -> new DocumentRow(document.getRevision(),
                         DATE_TIME.format(document.getIssuedAt().atZone(ARGENTINA)),

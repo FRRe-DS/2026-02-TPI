@@ -216,6 +216,8 @@ API de consulta: `GET /api/v1/drivers/{id}/vehicles`. El alta que mostramos se h
 
 ## RF-3.3 — Licencia y documentación del vehículo
 
+En los formularios, `DocumentInputValidator` comprueba que el número tenga entre 3 y 80 caracteres, incluya un dígito y use caracteres habituales. La entidad emisora es opcional; si se carga, debe incluir letras. La emisión no puede ser futura y el vencimiento debe ser posterior a la emisión. Los mismos controles se ejecutan en el servidor aunque se desactive JavaScript. Un documento vencido puede registrarse para revisión, pero no habilita al conductor. Estos controles comprueban formato y fechas: la autenticidad la revisa el operador.
+
 | Parte | Licencia | Seguro / cédula |
 | --- | --- | --- |
 | Qué hace | Registra y renueva licencia con vencimiento y servicios autorizados. | Registra seguro o cédula del vehículo con vigencia. |
@@ -493,7 +495,7 @@ Si `m3_tests` ya existe, omitir `createdb`. Esperar a que `rabbitmq-diagnostics`
 
 Resultado de la versión anterior, verificado el 01/12/2026 con Java 21 en Docker: **518 pruebas, 0 fallos, 0 errores, 0 omitidas**. Cobertura: **88,72 % de líneas y 72,84 % de ramas**.
 
-Resultado después de simplificar M3, verificado el 02/12/2026: **535 pruebas, 0 fallos, 0 errores y 0 omitidas**, con PostgreSQL y RabbitMQ temporales, separados de los datos de la demostración. `clean verify` terminó correctamente; cobertura: **88,71 % de líneas y 72,90 % de ramas**.
+Resultado después de agregar controles de documentos, verificado el 02/12/2026: **539 pruebas, 0 fallos, 0 errores y 0 omitidas**, con PostgreSQL y RabbitMQ temporales, separados de los datos de la demostración. `clean verify` terminó correctamente; cobertura: **88,79 % de líneas y 72,88 % de ramas**.
 
 Prueba real adicional: login OIDC de DRIVER y OPERATOR; renderizado de las pantallas principales; estados `true/false` y `true/true` confirmados por M4; ubicación cambiante recibida en el contenedor M4, con TTL observado de 28 segundos; calificación local rechazada para viaje pendiente, aceptada para completado y duplicado rechazado. No se levantó M5 ni M6. La calificación creada por la prueba se retiró para dejar ese ejemplo listo para la exposición.
 

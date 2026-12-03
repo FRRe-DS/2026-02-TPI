@@ -66,8 +66,8 @@ class DriverLicenseFlowTest {
 
         mvc.perform(post("/ui/drivers/" + id + "/documents")
                         .param("documentNumber", "LIC-456")
-                        .param("issuedAt", "2027-01-01")
-                        .param("validUntil", "2028-01-01")
+                        .param("issuedAt", java.time.LocalDate.now(java.time.ZoneId.of("America/Argentina/Buenos_Aires")).minusDays(1).toString())
+                        .param("validUntil", java.time.LocalDate.now(java.time.ZoneId.of("America/Argentina/Buenos_Aires")).plusYears(1).toString())
                         .param("serviceTypes", "MOTO")
                         .param("expectedVersion", "2"))
                 .andExpect(status().is3xxRedirection());
