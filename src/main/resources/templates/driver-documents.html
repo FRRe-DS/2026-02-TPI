@@ -39,7 +39,7 @@
       <tbody><tr th:each="item : ${history}">
         <td th:text="${item.revision}"></td><td th:text="${item.issuedAt}"></td>
         <td th:text="${item.validUntil}"></td><td th:text="${item.services}"></td>
-        <td th:text="${item.status}"></td><td th:text="${item.current} ? 'Sí' : 'No'"></td>
+        <td th:text="${labels.of(item.status)}"></td><td th:text="${item.current} ? 'Sí' : 'No'"></td>
       </tr></tbody>
     </table>
   </div>

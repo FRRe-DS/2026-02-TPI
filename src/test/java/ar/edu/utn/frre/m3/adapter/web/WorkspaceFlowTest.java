@@ -110,7 +110,9 @@ class WorkspaceFlowTest {
         assertEquals(1,registered.size()); var vehicle=registered.getFirst();
         assertEquals("AB123CD",vehicle.getPlate()); assertEquals("PENDING",vehicle.getQualificationStatus());
         assertEquals(2L,drivers.findById(driverId).orElseThrow().getVersion());
-        mvc.perform(get("/ui/vehicles").with(user(subject))).andExpect(content().string(containsString("AB123CD")));
+        mvc.perform(get("/ui/vehicles").with(user(subject))).andExpect(content().string(containsString("AB123CD")))
+            .andExpect(content().string(containsString(">Pendiente<")))
+            .andExpect(content().string(org.hamcrest.Matchers.not(containsString(">PENDING<"))));
         mvc.perform(post("/ui/vehicles").with(user(subject)).with(csrf()).param("type","AUTO").param("plate","ZZ999ZZ")
                 .param("make","Toyota").param("model","Corolla").param("year","2022").param("version","1"))
             .andExpect(flash().attributeExists("error"));
@@ -122,7 +124,7 @@ class WorkspaceFlowTest {
             .andExpect(redirectedUrl("/ui/documents")).andExpect(flash().attributeExists("success"));
         var doc=documents.findByVehicleIdOrderByRevisionDesc(vehicle.getId()).getFirst();
         assertEquals(DocumentStatus.PENDING,doc.getStatus());
-        mvc.perform(get("/ui/documents").with(user(subject))).andExpect(status().isOk()).andExpect(content().string(containsString("INSURANCE")));
+        mvc.perform(get("/ui/documents").with(user(subject))).andExpect(status().isOk()).andExpect(content().string(containsString("Seguro")));
         mvc.perform(get("/ui/operator/drivers/"+driverId).with(user(subject).roles("OPERATOR")))
             .andExpect(status().isOk())
             .andExpect(content().string(containsString("Documentación del conductor")))
@@ -153,7 +155,8 @@ class WorkspaceFlowTest {
             .andExpect(redirectedUrl("/ui/availability")).andExpect(flash().attributeExists("success"));
         assertTrue(intents.findByDriverId(driverId).orElseThrow().isAvailable());
         assertEquals(messages+1,outbox.count());
-        mvc.perform(get("/ui/availability").with(user(subject))).andExpect(status().isOk()).andExpect(content().string(containsString("PENDING")));
+        mvc.perform(get("/ui/availability").with(user(subject))).andExpect(status().isOk())
+            .andExpect(content().string(containsString("Pendiente de confirmación de M4")));
     }
     @Test void documentReviewMakesTheReasonOptionalOnlyForApproval() throws Exception {
         var now=Instant.now();

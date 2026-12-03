@@ -36,7 +36,7 @@
 <form method="post" th:action="@{/ui/register}"><label>Nombre completo<input name="name" required maxlength="100" placeholder="Ej. Ana Gómez"></label><button>Crear perfil</button></form></section>
 <section th:if="${page == 'vehicles'}">
 <div class="panel"><h2>Vehículos registrados</h2><p th:if="${#lists.isEmpty(vehicles)}">Todavía no registraste vehículos.</p>
-<div class="cards"><article th:each="v : ${vehicles}" class="vehicle"><span class="status-pill" th:attr="data-status=${v.qualificationStatus}" th:text="${v.qualificationStatus}"></span>
+<div class="cards"><article th:each="v : ${vehicles}" class="vehicle"><span class="status-pill" th:attr="data-status=${v.qualificationStatus}" th:text="${labels.of(v.qualificationStatus)}"></span>
 <h3 th:text="${v.make + ' ' + v.model}"></h3><p th:text="${v.plate + ' · ' + v.modelYear + ' · ' + v.vehicleType}"></p>
 <p th:if="${v.color != null}" th:text="${v.color + ' · ' + v.capacity + ' pasajeros'}"></p>
 <p th:unless="${#sets.isEmpty(v.serviceCategories)}" th:text="${v.serviceCategories}"></p>
@@ -56,7 +56,7 @@
 <div class="panel" th:replace="~{workspace :: documentHistory}"></div></section>
 <section th:if="${page == 'availability'}"><div class="panel"><h2>Estado de tu solicitud</h2>
 <p th:if="${intent == null}">Todavía no enviaste una solicitud de disponibilidad.</p>
-<div th:if="${intent != null}"><p>Sincronización: <strong th:text="${intent.status}"></strong></p>
+<div th:if="${intent != null}"><p>Sincronización: <strong th:text="${labels.intent(intent.status)}"></strong></p>
 <p th:if="${intent.status.name() == 'APPLIED'}" class="notice success">Disponibilidad sincronizada con M4.</p>
 <p th:if="${intent.status.name() == 'RETRYING' or intent.status.name() == 'FAILED'}" class="notice error">No se pudo sincronizar la disponibilidad con M4.</p>
 <p>Versión solicitada: <span th:text="${intent.desiredVersion}"></span> · Confirmada: <span th:text="${intent.appliedVersion}"></span></p><form th:if="${intent.status.name() == 'FAILED'}" method="post" th:action="@{/ui/availability/retry}"><button>Reintentar sincronización</button></form>
@@ -67,7 +67,7 @@
 <p th:if="${#lists.isEmpty(vehicles)}">Primero <a href="/ui/vehicles">registrá un vehículo</a>.</p>
 <form th:unless="${#lists.isEmpty(vehicles)}" method="post" th:action="@{/ui/availability}">
 <input type="hidden" name="idempotencyKey" th:value="${idempotencyKey}">
-<label>Vehículo<select name="vehicleId" required><option th:each="v : ${vehicles}" th:value="${v.id}" th:text="${v.plate + ' · ' + v.qualificationStatus}"></option></select></label>
+<label>Vehículo<select name="vehicleId" required><option th:each="v : ${vehicles}" th:value="${v.id}" th:text="${v.plate + ' · ' + labels.of(v.qualificationStatus)}"></option></select></label>
 <label class="check"><input type="checkbox" name="connected" value="true" th:checked="${intent != null and intent.connected}"> Quiero conectarme</label>
 <label class="check"><input type="checkbox" name="available" value="true" th:checked="${intent != null and intent.available}"> Quiero recibir viajes</label>
 <button type="submit">Guardar solicitud</button></form>
@@ -163,11 +163,11 @@
 <div class="panel doc-decision"><h2>Decisión administrativa</h2><p class="hint">Esta decisión corresponde al conductor o al vehículo completo y es independiente de la revisión individual de cada documento.</p>
 <form method="post" th:action="@{/ui/operator/drivers/{id}/qualification(id=${driver.id})}" class="form-grid">
 <input type="hidden" name="version" th:value="${driver.version}"><input type="hidden" name="idempotencyKey" th:value="${idempotencyKey}">
-<label>Objeto<select name="vehicleId"><option value="">Conductor</option><option th:each="v : ${vehicles}" th:value="${v.id}" th:text="${v.plate + ' · ' + v.qualificationStatus}"></option></select></label>
+<label>Objeto<select name="vehicleId"><option value="">Conductor</option><option th:each="v : ${vehicles}" th:value="${v.id}" th:text="${v.plate + ' · ' + labels.of(v.qualificationStatus)}"></option></select></label>
 <label>Decisión<select name="status"><option value="APPROVED">Aprobar</option><option value="OBSERVED">Observar</option><option value="REJECTED">Rechazar</option><option value="SUSPENDED">Suspender</option></select></label>
 <label>Motivo<input name="reason" required maxlength="500" placeholder="Ej. Documentación vigente y legible"></label><button>Guardar decisión</button></form>
 <h3>Historial de decisiones</h3><p th:if="${#lists.isEmpty(decisions)}">Sin decisiones administrativas.</p>
-<article th:each="q : ${decisions}"><p th:text="${q.vehicleId == null ? 'Conductor' : 'Vehículo ' + q.vehicleId}"></p><strong th:text="${q.previousStatus + ' → ' + q.newStatus}"></strong><p th:text="${q.reason}"></p><small th:text="${q.occurredAt + ' · ' + q.actorSubject}"></small></article></div>
+<article th:each="q : ${decisions}"><p th:text="${q.vehicleId == null ? 'Conductor' : 'Vehículo ' + q.vehicleId}"></p><strong th:text="${labels.of(q.previousStatus) + ' → ' + labels.of(q.newStatus)}"></strong><p th:text="${q.reason}"></p><small th:text="${q.occurredAt + ' · ' + q.actorSubject}"></small></article></div>
 </section>
 <section th:if="${page == 'ratings'}"><div class="panel"><h2>Valorar un cliente</h2><p>Ingresá el identificador de un viaje completado. Se verificará que esté asignado a vos antes de registrar tu valoración.</p>
 <p th:if="${defense}" class="notice">RF-3.7 usa contexto local, sin M6. Viaje completado: demo-completado-1. Sin completar: demo-pendiente-1.</p>
@@ -181,7 +181,7 @@
 <th:block th:if="${false}"><div th:fragment="documentHistory" class="panel"><h2>Historial de documentos</h2>
 <p th:if="${#lists.isEmpty(documents)}">No hay documentos registrados.</p><div class="table-wrap" th:unless="${#lists.isEmpty(documents)}">
 <table><thead><tr><th>Tipo</th><th>Revisión</th><th>Estado</th><th>Vencimiento (exclusivo)</th><th>Actual</th></tr></thead>
-<tbody><tr th:each="d : ${documents}"><td th:text="${d.documentType}"></td><td th:text="${d.revision}"></td><td th:text="${d.status}"></td>
+<tbody><tr th:each="d : ${documents}"><td th:text="${labels.of(d.documentType)}"></td><td th:text="${d.revision}"></td><td th:text="${labels.of(d.status)}"></td>
 <td th:text="${d.validUntil}"></td><td th:text="${d.current ? 'Sí' : 'No'}"></td></tr></tbody></table></div></div>
 <article th:fragment="reviewCard(d)" class="doc-card">
 <div class="doc-card-head"><div><h3 th:text="${d.typeLabel}">Seguro</h3><p class="doc-context" th:if="${d.vehicleContext != null}" th:text="${d.vehicleContext}">Honda Wave 110S · A123BCD</p></div>

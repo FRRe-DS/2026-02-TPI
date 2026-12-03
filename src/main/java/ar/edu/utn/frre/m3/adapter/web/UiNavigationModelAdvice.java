@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 public class UiNavigationModelAdvice {
     @org.springframework.beans.factory.annotation.Value("${m3.defensa:false}")
     private boolean defense;
+    private static final StatusLabels LABELS = new StatusLabels();
     private final RoleNavigation navigation;
     private final ObjectProvider<GetMyDriverProfileUseCase> getMyDriverProfile;
     private final ObjectProvider<DriverWorkspaceService> workspace;
@@ -31,6 +32,7 @@ public class UiNavigationModelAdvice {
     @ModelAttribute
     public void addNavigation(Model model, Authentication authentication) {
         model.addAttribute("defense", defense);
+        model.addAttribute("labels", LABELS);
         boolean hasDriverRole = navigation.hasDriverRole(authentication);
         boolean hasOperatorRole = navigation.hasOperatorRole(authentication);
         model.addAttribute("hasDriverRole", hasDriverRole);
