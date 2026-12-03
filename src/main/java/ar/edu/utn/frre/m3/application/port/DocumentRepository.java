@@ -8,11 +8,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+/** Operaciones sobre documentos que la aplicación necesita, sin depender de la base de datos. */
 public interface DocumentRepository {
+    /** Guarda una revisión nueva o actualiza una existente. */
     Document save(Document document);
     Optional<Document> findById(UUID id);
     Optional<Document> findCurrentByVehicleIdAndType(UUID vehicleId, DocumentType documentType);
     List<Document> findByVehicleIdOrderByRevisionDesc(UUID vehicleId);
+    /** Busca la revisión actual de la licencia del conductor, si existe. */
     Optional<Document> findCurrentLicenseByDriverId(UUID driverId);
 
     /**
@@ -22,6 +25,7 @@ public interface DocumentRepository {
     default List<Document> findCurrentLicensesByDriverIds(Collection<UUID> driverIds) {
         return driverIds.stream().map(this::findCurrentLicenseByDriverId).flatMap(Optional::stream).toList();
     }
+    /** Devuelve el historial de licencias, de la revisión más reciente a la más antigua. */
     List<Document> findLicensesByDriverId(UUID driverId);
 
     /**

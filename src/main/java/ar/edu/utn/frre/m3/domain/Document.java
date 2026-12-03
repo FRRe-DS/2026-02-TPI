@@ -93,6 +93,7 @@ public class Document {
         );
     }
 
+    /** Crea una licencia actual y pendiente de revisión, con al menos un servicio habilitado. */
     public static Document createPendingLicense(UUID driverId, String documentNumber,
                                                 Instant issuedAt, Instant validUntil,
                                                 Set<ServiceType> serviceTypes,
@@ -104,6 +105,7 @@ public class Document {
         if (documentNumber == null || documentNumber.isBlank() || documentNumber.length() > 80) {
             throw new DomainValidationException("License number must be between 1 and 80 characters");
         }
+        // vehicleId es null porque la licencia pertenece al conductor, no a un vehículo.
         return new Document(UUID.randomUUID(), driverId, null, DocumentType.LICENSE,
                 documentNumber.trim(), null, issuedAt, validUntil, storageReference, revision,
                 DocumentStatus.PENDING, true, driverVersion, null, null, null, Instant.now(), serviceTypes);
@@ -135,6 +137,7 @@ public class Document {
         return normalizedReason;
     }
 
+    /** Conserva el documento en el historial, pero deja de ser la revisión actual. */
     public void markAsNonCurrent() { this.isCurrent = false; }
     public boolean isExpired(Instant currentInstant) { return !currentInstant.isBefore(this.validUntil); }
 

@@ -66,6 +66,7 @@ public class DriverLicenseRestController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId,
             @Valid @RequestBody SubmitDriverLicenseRequest request) {
+        // If-Match contiene la versión del conductor que el cliente consultó previamente.
         if (ifMatch == null || ifMatch.isBlank()) {
             throw new PreconditionRequiredException("If-Match header is required");
         }
@@ -77,6 +78,7 @@ public class DriverLicenseRestController {
             throw new IllegalArgumentException("Idempotency-Key must be between 16 and 128 characters");
         }
         long expectedVersion = Long.parseLong(value);
+        // El resumen identifica los datos del pedido para detectar reintentos o cambios con la misma clave.
         String canonical = expectedVersion + "|" + request.documentNumber() + "|" + request.issuedAt()
                 + "|" + request.validUntil() + "|" + request.serviceTypes().stream().sorted().toList()
                 + "|" + request.storageReference();

@@ -4,6 +4,7 @@ import ar.edu.utn.frre.m3.adapter.persistence.entity.DocumentJpaEntity;
 import ar.edu.utn.frre.m3.domain.Document;
 import org.springframework.stereotype.Component;
 
+/** Convierte entre el documento del dominio y la entidad que se guarda en la base. */
 @Component
 public class DocumentMapper {
 
@@ -53,6 +54,7 @@ public class DocumentMapper {
                 domain.getReviewedBy(),
                 domain.getCreatedAt()
         );
+        // Los servicios habilitados se guardan en una tabla asociada al documento.
         entity.setServiceTypes(domain.getServiceTypes());
         entity.setCategoria(domain.getCategory());
         return entity;

@@ -8,8 +8,10 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.Set;
 
+/** Datos enviados por el formulario; las anotaciones indican qué campos son obligatorios. */
 public class DriverLicenseForm {
-    @NotBlank @Size(max = 80)
+    @NotBlank
+    @Size(max = 80)
     private String documentNumber;
     @NotNull
     private LocalDate issuedAt;
@@ -17,6 +19,7 @@ public class DriverLicenseForm {
     private LocalDate validUntil;
     @NotEmpty
     private Set<ServiceType> serviceTypes;
+    // Versión del conductor al abrir el formulario, usada para detectar cambios concurrentes.
     private long expectedVersion;
 
     public String getDocumentNumber() { return documentNumber; }

@@ -44,6 +44,7 @@ public class DocumentJpaEntity {
     @Column(name = "categoria", length = 10)
     private String categoria;
 
+    // Cada servicio habilitado se guarda en document_service_types, asociado a este documento.
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "document_service_types", joinColumns = @JoinColumn(name = "document_id"))
     @Enumerated(EnumType.STRING)

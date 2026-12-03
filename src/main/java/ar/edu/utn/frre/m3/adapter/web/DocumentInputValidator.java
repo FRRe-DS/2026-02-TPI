@@ -9,6 +9,7 @@ final class DocumentInputValidator {
     static boolean validNumber(String value) {
         if (value == null || value.length() > 80) return false;
         String number = value.trim();
+        // Exige al menos un dígito y permite letras, números y los separadores indicados.
         return number.matches("(?U)(?=.*[0-9])[\\p{L}\\p{N} ./_-]{3,80}");
     }
 
@@ -20,6 +21,7 @@ final class DocumentInputValidator {
     }
 
     static boolean validIssueDate(LocalDate issuedAt, LocalDate today) {
+        // La emisión puede ser hoy o una fecha anterior.
         return issuedAt != null && !issuedAt.isAfter(today);
     }
 

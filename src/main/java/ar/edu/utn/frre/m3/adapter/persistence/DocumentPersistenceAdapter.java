@@ -5,14 +5,16 @@ import ar.edu.utn.frre.m3.adapter.persistence.mapper.DocumentMapper;
 import ar.edu.utn.frre.m3.adapter.persistence.repository.SpringDataDocumentRepository;
 import ar.edu.utn.frre.m3.application.port.DocumentRepository;
 import ar.edu.utn.frre.m3.domain.Document;
+import ar.edu.utn.frre.m3.domain.DocumentStatus;
 import ar.edu.utn.frre.m3.domain.DocumentType;
-import org.springframework.stereotype.Repository;
-
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.stereotype.Repository;
 
+/** Conecta el puerto de documentos con el repositorio de base de datos. */
 @Repository
 public class DocumentPersistenceAdapter implements DocumentRepository {
 
@@ -27,8 +29,8 @@ public class DocumentPersistenceAdapter implements DocumentRepository {
     @Override
     public Document save(Document document) {
         DocumentJpaEntity entity = mapper.toJpaEntity(document);
-        // Flush the old current revision before inserting its replacement: PostgreSQL
-        // checks the partial unique index at each statement, not at transaction commit.
+        // Envía el cambio a la base antes del siguiente guardado, sin cerrar la transacción.
+        // Así la licencia anterior deja de ser actual antes de insertar la nueva.
         return mapper.toDomain(repository.saveAndFlush(entity));
     }
 
@@ -71,13 +73,13 @@ public class DocumentPersistenceAdapter implements DocumentRepository {
     }
 
     @Override
-    public List<UUID> findApprovedDriversWithLapsedLicense(java.time.Instant now) {
-        return repository.findApprovedDriversWithLapsed(DocumentType.LICENSE, ar.edu.utn.frre.m3.domain.DocumentStatus.APPROVED, now);
+    public List<UUID> findApprovedDriversWithLapsedLicense(Instant now) {
+        return repository.findApprovedDriversWithLapsed(DocumentType.LICENSE, DocumentStatus.APPROVED, now);
     }
 
     @Override
-    public List<UUID> findApprovedVehiclesWithLapsedDocuments(java.time.Instant now) {
+    public List<UUID> findApprovedVehiclesWithLapsedDocuments(Instant now) {
         return repository.findApprovedVehiclesWithLapsed(List.of(DocumentType.INSURANCE, DocumentType.VEHICLE_REGISTRATION),
-                ar.edu.utn.frre.m3.domain.DocumentStatus.APPROVED, now);
+                DocumentStatus.APPROVED, now);
     }
 }

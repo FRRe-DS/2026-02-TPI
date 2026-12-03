@@ -20,7 +20,7 @@
     <!-- Se muestra después de registrar una licencia correctamente. -->
     <div th:if="${success}" class="notice success" role="status" th:text="${success}"></div>
 
-    <!-- Envía los datos de la licencia para el conductor actual. -->
+    <!-- Envía los datos de la licencia para el conductor actual. cuando el usuario toque registrar licencia mandame un post -->
     <form th:action="@{/ui/drivers/{id}/documents(id=${driver.id})}" th:object="${form}" method="post" class="panel" data-document-form>
       <!-- La versión permite detectar cambios simultáneos en el conductor. -->
       <input type="hidden" th:field="*{expectedVersion}">

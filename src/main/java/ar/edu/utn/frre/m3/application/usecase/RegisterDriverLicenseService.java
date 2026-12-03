@@ -15,13 +15,15 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+/** Registra una licencia nueva sin borrar las revisiones anteriores. */
 public class RegisterDriverLicenseService implements RegisterDriverLicenseUseCase {
     private final DriverRepository drivers;
     private final DocumentRepository documents;
     private final UnitOfWork unitOfWork;
     private final IdempotencyRepository idempotency;
 
-    public RegisterDriverLicenseService(DriverRepository drivers, DocumentRepository documents, UnitOfWork unitOfWork) {
+    public RegisterDriverLicenseService(DriverRepository drivers, DocumentRepository documents,
+                                        UnitOfWork unitOfWork) {
         this(drivers, documents, unitOfWork, null);
     }
 
@@ -37,24 +39,29 @@ public class RegisterDriverLicenseService implements RegisterDriverLicenseUseCas
     public Document register(RegisterDriverLicenseCommand command) {
         Objects.requireNonNull(command);
         return unitOfWork.executeInTransaction(() -> {
-            // The driver lock serializes concurrent renewals and protects the revision number.
+            // La transacción bloquea al conductor para que dos renovaciones no usen la misma revisión.
             Driver driver = drivers.findByIdWithPessimisticLock(command.driverId())
                     .orElseThrow(() -> new DriverNotFoundException(command.driverId()));
             String path = "/api/v1/drivers/" + driver.getId() + "/documents";
+
+            // En REST, un reintento idéntico devuelve la licencia ya guardada, incluso con la versión anterior.
             if (command.idempotencyKey() != null) {
                 IdempotencyRecord existing = idempotency.findByKeyAndMethodAndPath(
                         command.idempotencyKey(), "POST", path).orElse(null);
                 if (existing != null) {
                     if (!existing.getRequestHash().equals(command.requestHash())) {
-                        throw new IdempotencyConflictException("Idempotency-Key was reused with different license data");
+                        throw new IdempotencyConflictException(
+                                "Idempotency-Key was reused with different license data");
                     }
                     UUID documentId = UUID.fromString(existing.getResponseBody());
                     return documents.findById(documentId)
                             .orElseThrow(() -> new DocumentNotFoundException(documentId));
                 }
             }
+            // Una solicitud nueva solo continúa si el conductor conserva la versión esperada.
             driver.validateVersion(command.expectedVersion());
 
+            // Si no hay licencia actual, buscamos el máximo del historial para no repetir una revisión.
             Document previous = documents.findCurrentLicenseByDriverId(driver.getId()).orElse(null);
             int revision = previous == null
                     ? documents.findLicensesByDriverId(driver.getId()).stream()
@@ -65,14 +72,16 @@ public class RegisterDriverLicenseService implements RegisterDriverLicenseUseCas
                     command.storageReference(), revision, driver.getVersion() + 1);
 
             if (previous != null) {
+                // La revisión anterior sigue en el historial, pero deja de ser la actual.
                 previous.markAsNonCurrent();
                 documents.save(previous);
             }
-            // La licencia nueva queda PENDIENTE, así que la aprobación anterior del conductor ya no la cubre.
+            // La nueva licencia requiere revisión; una suspensión no se levanta por presentar documentos.
             driver.returnToPendingReview("Nueva licencia presentada, pendiente de revisión administrativa");
             driver.incrementVersion();
             drivers.save(driver);
             Document created = documents.save(next);
+            // Guardamos la referencia para reconocer futuros reintentos de la API.
             if (command.idempotencyKey() != null) {
                 idempotency.save(new IdempotencyRecord(UUID.randomUUID(), command.idempotencyKey(),
                         driver.getId().toString(), "POST", path, command.requestHash(),
