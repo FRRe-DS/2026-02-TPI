@@ -149,12 +149,24 @@ class DriverProfileWebControllerTest {
     }
 
     @Test
-    @DisplayName("GET /ui/profile con conductor no encontrado debe retornar vista de error amigable")
-    void shouldRenderErrorViewWhenDriverNotFound() throws Exception {
+    @DisplayName("GET /ui/profile sin perfil propio lleva directo al alta, no a una pantalla de error")
+    void shouldRedirectToRegisterWhenOwnProfileDoesNotExist() throws Exception {
         when(getMyDriverProfileUseCase.getMyDriverProfile())
                 .thenThrow(new DriverNotFoundException("No se encontró ningún perfil de conductor registrado."));
 
         mockMvc.perform(get("/ui/profile"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/ui/register"));
+    }
+
+    @Test
+    @DisplayName("GET /ui/profile?driverId= de un conductor inexistente sigue mostrando la vista de error")
+    void shouldRenderErrorViewWhenAnotherDriverIsNotFound() throws Exception {
+        UUID missing = UUID.randomUUID();
+        when(getDriverProfileUseCase.getDriverProfileById(missing))
+                .thenThrow(new DriverNotFoundException("No se encontró el conductor."));
+
+        mockMvc.perform(get("/ui/profile").param("driverId", missing.toString()))
                 .andExpect(status().isOk())
                 .andExpect(view().name("error"))
                 .andExpect(model().attributeExists("errorMessage"));

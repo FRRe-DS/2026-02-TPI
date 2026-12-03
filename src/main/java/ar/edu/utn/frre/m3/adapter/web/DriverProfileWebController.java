@@ -79,6 +79,10 @@ public class DriverProfileWebController {
             model.addAttribute("driver", DriverProfileViewModel.from(driver));
             return "profile";
         } catch (DriverNotFoundException ex) {
+            // A signed-in driver without a profile is the normal first step, not an error: go straight to the sign-up.
+            if (driverIdParam == null || driverIdParam.isBlank()) {
+                return "redirect:/ui/register";
+            }
             model.addAttribute("errorMessage", ex.getMessage());
             model.addAttribute("errorType", "NOT_FOUND");
             return "error";

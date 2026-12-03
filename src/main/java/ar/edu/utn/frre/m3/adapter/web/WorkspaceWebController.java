@@ -166,7 +166,7 @@ public class WorkspaceWebController {
         var decisions=new ArrayList<>(qualification.history(id,null,0,100));
         for(var v:vehicles) decisions.addAll(qualification.history(id,v.getId(),0,100));
         decisions.sort(java.util.Comparator.comparing(QualificationDecision::occurredAt).reversed());
-        model.addAttribute("decisions",decisions);
+        model.addAttribute("decisions",DecisionHistoryRow.from(decisions,vehicles,workspace.actor()));
         model.addAttribute("idempotencyKey",UUID.randomUUID().toString());
         return page(model,"operator-detail","Revisión del conductor");
     }

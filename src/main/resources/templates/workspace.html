@@ -32,7 +32,7 @@
 <main class="workspace-main"><header th:unless="${page == 'operator'}"><h1 th:text="${title}"></h1></header>
 <p th:if="${success}" class="notice success" role="status" th:text="${success}"></p>
 <p th:if="${error}" class="notice error" role="alert" th:text="${error}"></p>
-<section th:if="${page == 'register'}" class="panel"><p>Creá el perfil asociado a tu sesión actual.</p>
+<section th:if="${page == 'register'}" class="panel"><p>Tu cuenta de M1 todavía no tiene un perfil en M3. Creálo para empezar: después vas a poder registrar tu vehículo y tu documentación.</p>
 <form method="post" th:action="@{/ui/register}"><label>Nombre completo<input name="name" required maxlength="100" placeholder="Ej. Ana Gómez"></label><button>Crear perfil</button></form></section>
 <section th:if="${page == 'vehicles'}">
 <div class="panel"><h2>Vehículos registrados</h2><p th:if="${#lists.isEmpty(vehicles)}">Todavía no registraste vehículos.</p>
@@ -168,7 +168,7 @@
 <label>Decisión<select name="status"><option value="APPROVED">Aprobar</option><option value="OBSERVED">Observar</option><option value="REJECTED">Rechazar</option><option value="SUSPENDED">Suspender</option></select></label>
 <label>Motivo<input name="reason" required maxlength="500" placeholder="Ej. Documentación vigente y legible"></label><button>Guardar decisión</button></form>
 <h3>Historial de decisiones</h3><p th:if="${#lists.isEmpty(decisions)}">Sin decisiones administrativas.</p>
-<article th:each="q : ${decisions}"><p th:text="${q.vehicleId == null ? 'Conductor' : 'Vehículo ' + q.vehicleId}"></p><strong th:text="${labels.of(q.previousStatus) + ' → ' + labels.of(q.newStatus)}"></strong><p th:text="${q.reason}"></p><small th:text="${q.occurredAt + ' · ' + q.actorSubject}"></small></article></div>
+<article th:each="q : ${decisions}"><p th:text="${q.target}"></p><strong th:text="${q.change}"></strong><p th:text="${q.reason}"></p><small th:text="${q.when + ' · ' + q.actor}"></small></article></div>
 </section>
 <section th:if="${page == 'ratings'}"><div class="panel"><h2>Valorar un cliente</h2><p>Ingresá el identificador de un viaje completado. Se verificará que esté asignado a vos antes de registrar tu valoración.</p>
 <p th:if="${defense}" class="notice">Viajes de prueba locales para el conductor de esta sesión, sin conexión con M6.</p>
