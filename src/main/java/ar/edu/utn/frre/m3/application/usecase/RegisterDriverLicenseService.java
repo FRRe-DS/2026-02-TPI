@@ -18,6 +18,7 @@ import java.util.UUID;
 /** Registra una licencia nueva sin borrar las revisiones anteriores. */
 public class RegisterDriverLicenseService implements RegisterDriverLicenseUseCase {
     private final DriverRepository drivers;
+    /*“Necesito alguna forma de guardar un documento.” */
     private final DocumentRepository documents;
     private final UnitOfWork unitOfWork;
     private final IdempotencyRepository idempotency;
@@ -93,6 +94,8 @@ public class RegisterDriverLicenseService implements RegisterDriverLicenseUseCas
             driver.incrementVersion();
             drivers.save(driver);
             /*Guardar licencia nueva */
+            /*1. ¿Cómo llegamos a DocumentRepository? */
+            /*“Necesito alguna forma de guardar un documento.” */
             Document created = documents.save(next);
             // Guardamos la referencia para reconocer futuros reintentos de la API.
             if (command.idempotencyKey() != null) {

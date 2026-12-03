@@ -112,10 +112,10 @@ public class Document {
                                                 long driverVersion) {
                                                     /*“Una licencia tiene que habilitar por lo menos un servicio.”
                                                         O sea:
-                                                        []       ❌
-                                                       [AUTO]   ✅
-                                                        [MOTO]   ✅
-                                                        [AUTO,MOTO] ✅ 
+                                                        []       Nop
+                                                       [AUTO]   Yes
+                                                        [MOTO]   Si
+                                                        [AUTO,MOTO] Si
                                                         “Esto es lógica de negocio porque una licencia no puede existir sin habilitar 
                                                         al menos un servicio. Tiene que permitir AUTO, MOTO o ambos.”*/
                                                     
