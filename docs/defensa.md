@@ -1,6 +1,6 @@
 # Defensa TPI — M3 Conductores y Vehículos
 
-**Contrato actualizado:** se adoptaron los cambios de la propuesta M3 **3.0.1** del [PR 22](https://github.com/FRRe-DS/2026-TPI/pull/22), commit `f8b73fb3a865c936aa32b721d54777ee0790a690`, todavía pendiente de aprobación al revisarlo. Detalle y ejemplos: [ACTUALIZACION_M3_3.0.1.md](contracts/ACTUALIZACION_M3_3.0.1.md). `OCUPADO` puede informarse por PATCH; la aceptación/rechazo de ofertas corresponde a M5 y el circuito anterior está desactivado en la demo.
+**Contrato actualizado:** se adoptaron los cambios de la propuesta M3 **3.0.1** del [PR 22](https://github.com/FRRe-DS/2026-TPI/pull/22), commit `f8b73fb3a865c936aa32b721d54777ee0790a690`, todavía pendiente de aprobación al revisarlo. Detalle y ejemplos: [ACTUALIZACION_M3_3.0.1.md](../contracts/ACTUALIZACION_M3_3.0.1.md). `OCUPADO` puede informarse por PATCH; la aceptación/rechazo de ofertas corresponde a M5 y el circuito anterior está desactivado en la demo.
 
 La API nueva de calificación de cliente recibe UUID de viaje y cliente y guarda sin verificar M6, como indica la propuesta. El formulario de Valoraciones conserva la demostración local de viaje completado indicada más abajo. Son dos puertas al mismo almacenamiento, con validaciones de entrada distintas.
 

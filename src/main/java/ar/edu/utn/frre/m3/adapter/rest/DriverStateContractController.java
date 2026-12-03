@@ -39,7 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
  * corresponde vive en {@link DriverOperationalStatusService}. Quién puede leer lo decide
  * {@code DriverAuthorizationFilter}: el propio conductor, un operador o una identidad de servicio.
  *
- * <p>Errores: los traduce {@code ContractExceptionHandler} a {@code application/problem+json} (RFC 9457, README.md)
+ * <p>Errores: los traduce {@code ContractExceptionHandler} a {@code application/problem+json} (RFC 9457, docs/guia-detallada.md)
  * con los miembros {@code codigo} y {@code mensaje} que define el esquema {@code Error} del contrato.
  */
 @RestController
