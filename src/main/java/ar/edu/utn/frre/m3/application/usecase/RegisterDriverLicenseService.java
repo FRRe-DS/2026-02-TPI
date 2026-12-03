@@ -78,7 +78,9 @@ public class RegisterDriverLicenseService implements RegisterDriverLicenseUseCas
                     ? documents.findLicensesByDriverId(driver.getId()).stream()
                             .mapToInt(Document::getRevision).max().orElse(0) + 1
                     : previous.getRevision() + 1;
-                    /*Crea la nueva licencia */
+                    /* next aca es Document recién creado en memoria, antes de persistirlo. */
+                    /*Aca creo el objeto del dominio licencia  y abajo lo persisto  */
+
             Document next = Document.createPendingLicense(driver.getId(), command.documentNumber(),
                     command.issuedAt(), command.validUntil(), command.serviceTypes(),
                     command.storageReference(), revision, driver.getVersion() + 1);
@@ -96,6 +98,9 @@ public class RegisterDriverLicenseService implements RegisterDriverLicenseUseCas
             /*Guardar licencia nueva */
             /*1. ¿Cómo llegamos a DocumentRepository? */
             /*“Necesito alguna forma de guardar un documento.” */
+            /*documents.save(next) guarda la licencia, y created simplemente 
+            recibe el Document que ese método devuelve después de guardarlo */
+            /* create es el mismo objeto Document una vez persistido en memoria */
             Document created = documents.save(next);
             // Guardamos la referencia para reconocer futuros reintentos de la API.
             if (command.idempotencyKey() != null) {

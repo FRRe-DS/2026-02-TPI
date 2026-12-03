@@ -30,6 +30,7 @@ public class DriverLicenseWebController {
         this.licenses = licenses;
     }
 
+    /* esto son los endpoint adonde ingresa con un  metodo http get*/
     @GetMapping("/ui/drivers/{driverId}/documents")
     public String page(@PathVariable UUID driverId, Model model) {
         if (!model.containsAttribute("form")) {
@@ -67,7 +68,7 @@ public class DriverLicenseWebController {
                 Instant issuedAt = form.getIssuedAt().atStartOfDay(ARGENTINA).toInstant();
                 // El vencimiento incluye el día elegido; se guarda el inicio del día siguiente.
                 Instant validUntil = form.getValidUntil().plusDays(1).atStartOfDay(ARGENTINA).toInstant();
-                /*Es el objeto que toma los datos ya validados del DriverLicenseForm y los prepara para enviarlos
+                /*Es el objeto que toma los datos ya validados del DriverLicenseForm y los prepara para enviarlos 
                 al caso de uso licenses.register().” */
                 licenses.register(new RegisterDriverLicenseCommand(driverId, form.getDocumentNumber(),
                         issuedAt, validUntil, form.getServiceTypes(), null, form.getExpectedVersion()));

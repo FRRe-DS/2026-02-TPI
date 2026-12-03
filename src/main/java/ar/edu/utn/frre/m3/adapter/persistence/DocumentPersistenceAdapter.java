@@ -26,8 +26,12 @@ public class DocumentPersistenceAdapter implements DocumentRepository {
         this.mapper = mapper;
     }
 
+    /*es un objeto DocumentJpaEntity preparado para que JPA/Hibernate lo persista.” */
     @Override
     public Document save(Document document) {
+        /* DocumentJpaEntity es una entidad JPA que mapea el objeto Java 
+        con la tabla documents de PostgreSQL; Hibernate realiza la traducción entre Java y SQL.”
+             */
         DocumentJpaEntity entity = mapper.toJpaEntity(document);
         // Envía el cambio a la base antes del siguiente guardado, sin cerrar la transacción.
         // Así la licencia anterior deja de ser actual antes de insertar la nueva.
