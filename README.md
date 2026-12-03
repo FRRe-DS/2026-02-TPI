@@ -216,6 +216,13 @@ MSYS_NO_PATHCONV=1 docker run --rm --network m3_network -v "$(pwd -W)/scripts:/s
 
 Termina con `Smoke test black-box completado con éxito.`
 
+### Llamadas a la API para la demo
+
+`bash scripts/demo-api.sh` muestra cinco llamadas con su código HTTP: 401 sin token, 200 con los
+vehículos propios, 403 con los de otro conductor, M4 consultando `GET /conductores/{id}/estado` con su
+propio token (contrato 3.0.1, `contracts/reference/m3-contrato-3.0.1.yaml`) y 400 por validación.
+Saca los tokens solo, pausa entre pasos (`SIN_PAUSA=1` para correrlo de corrido) y no guarda nada.
+
 ## 6. Entorno desplegado en Azure
 
 Instancia pública desplegada en **Azure Container Apps** (gestionada con Terraform en `infra/terraform/`):
@@ -239,7 +246,7 @@ Para más detalles sobre el aprovisionamiento y despliegue continuo, ver `infra/
 │   ├── arquitectura/       documento de arquitectura, diagramas y ADR
 │   ├── historias/          documentación de cada historia de usuario
 │   └── investigacion/      trabajo de investigación (idempotencia y concurrencia)
-├── scripts/                defensa.sh, dev.sh, e2e-smoke.sh (prueba E2E), seed y realm local de Keycloak
+├── scripts/                defensa.sh, dev.sh, e2e-smoke.sh (prueba E2E), demo-api.sh, seed y realm local de Keycloak
 ├── observability/          OpenTelemetry, Grafana, Tempo y Loki, con sus compose (ver su README)
 ├── perf/k6/                pruebas de carga y RESULTADOS.md
 ├── infra/terraform/        despliegue en Azure Container Apps
