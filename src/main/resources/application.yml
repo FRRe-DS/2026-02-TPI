@@ -114,6 +114,8 @@ springdoc:
     path: /v3/api-docs
 
 m3:
+  # Sólo para compatibilidad con 2.0.0; la propuesta 3.0.1 responde ofertas directamente en M5.
+  legacy-offers-enabled: ${M3_LEGACY_OFFERS_ENABLED:false}
   integration:
     m4-base-url: ${M4_BASE_URL:http://localhost:4004}
     m5-base-url: ${M5_BASE_URL:http://localhost:5005}

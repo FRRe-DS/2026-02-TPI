@@ -31,6 +31,8 @@ logging:
     ar.edu.utn.frre.m3: WARN
 
 m3:
+  # Conserva las pruebas anteriores de compatibilidad; las pruebas 3.0.1 lo desactivan explícitamente.
+  legacy-offers-enabled: true
   integration:
     worker-enabled: false
     m6-sync-enabled: false

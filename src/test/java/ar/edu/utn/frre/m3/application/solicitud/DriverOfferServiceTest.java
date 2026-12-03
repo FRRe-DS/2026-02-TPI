@@ -75,6 +75,7 @@ class DriverOfferServiceTest {
         };
         service = new DriverOfferService(repo, drivers, status, access, m5, occupancy, inline, Clock.fixed(NOW, ZoneOffset.UTC));
         when(drivers.findById(any())).thenAnswer(c -> Optional.of(new Driver(c.getArgument(0), "s", "N", QualificationStatus.APPROVED, 1, NOW, NOW)));
+        when(drivers.findByIdWithPessimisticLock(any())).thenAnswer(c -> drivers.findById(c.getArgument(0)));
         anaIs(DriverOperationalState.AVAILABLE);
         when(occupancy.occupyIfFree(any(), any())).thenReturn(true);
     }

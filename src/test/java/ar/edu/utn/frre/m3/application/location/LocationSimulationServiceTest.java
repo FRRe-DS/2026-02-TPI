@@ -69,6 +69,36 @@ class LocationSimulationServiceTest {
     }
 
     @Test
+    void simulationFollowsStreetSegmentsAndTurnsOnlyAtTheirEndpoints() {
+        when(intents.findConnected()).thenReturn(List.of(connectedIntent));
+        simulation.publishConnectedLocations();
+        GeoPosition previous = simulation.currentPosition(driverId);
+        int corners = 0;
+        for (int i = 0; i < 250; i++) {
+            simulation.publishConnectedLocations();
+            GeoPosition next = simulation.currentPosition(driverId);
+            assertTrue(distanceMeters(previous, next) <= 8.01, "no debe saltar de una cuadra a otra");
+            assertTrue(sameStreetSegment(previous, next), "debe avanzar por un tramo del recorrido");
+            if (LocationSimulationService.DEMO_ROUTE.contains(next)) corners++;
+            previous = next;
+        }
+        assertTrue(corners >= 10, "el recorrido debe avanzar por varias esquinas");
+    }
+
+    private static boolean sameStreetSegment(GeoPosition first, GeoPosition second) {
+        var route = LocationSimulationService.DEMO_ROUTE;
+        for (int i = 0; i < route.size(); i++) {
+            GeoPosition start = route.get(i), end = route.get((i + 1) % route.size());
+            if (onSegment(first, start, end) && onSegment(second, start, end)) return true;
+        }
+        return false;
+    }
+
+    private static boolean onSegment(GeoPosition point, GeoPosition start, GeoPosition end) {
+        return Math.abs(distanceMeters(start, point) + distanceMeters(point, end) - distanceMeters(start, end)) < 0.01;
+    }
+
+    @Test
     void disconnectedDriverDoesNotMoveOrSendLocation() {
         AvailabilityIntent disconnected = AvailabilityIntent.create(driverId, vehicleId, false, false, NOW);
         when(intents.findConnected()).thenReturn(List.of(disconnected));

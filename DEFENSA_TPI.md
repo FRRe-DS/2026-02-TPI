@@ -1,5 +1,13 @@
 # Defensa TPI — M3 Conductores y Vehículos
 
+**Contrato actualizado:** se adoptaron los cambios de la propuesta M3 **3.0.1** del [PR 22](https://github.com/FRRe-DS/2026-TPI/pull/22), commit `f8b73fb3a865c936aa32b721d54777ee0790a690`, todavía pendiente de aprobación al revisarlo. Detalle y ejemplos: [ACTUALIZACION_M3_3.0.1.md](contracts/ACTUALIZACION_M3_3.0.1.md). `OCUPADO` puede informarse por PATCH; la aceptación/rechazo de ofertas corresponde a M5 y el circuito anterior está desactivado en la demo.
+
+La API nueva de calificación de cliente recibe UUID de viaje y cliente y guarda sin verificar M6, como indica la propuesta. El formulario de Valoraciones conserva la demostración local de viaje completado indicada más abajo. Son dos puertas al mismo almacenamiento, con validaciones de entrada distintas.
+
+## M4 descargado localmente
+
+El repositorio oficial de M4 del grupo 3 se ubica en `../M4-GRUPO-3`, al lado de `APLICACION`. Para otra computadora, desde la carpeta que contiene `APLICACION` ejecutar `git clone https://github.com/FRRe-DS/2026-03-TPI.git M4-GRUPO-3`. La revisión descargada es `7038a80c75afbe0a2261d4ff552b2b41b7444a74`. `bash scripts/defensa.sh preparar` construye con Docker M3, M4 y su interfaz. Esta nueva combinación debe probarse en vivo antes de exponer.
+
 ## Qué vamos a presentar
 
 M3 administra conductor, vehículo, documentos y habilitación. Con M4 sincronizamos disponibilidad y ubicación. M1/Keycloak mantiene el login y los roles. Todo corre en nuestra PC.
@@ -81,7 +89,7 @@ URLs en el navegador:
 | M3 | http://localhost:3003 |
 | Keycloak | http://localhost:8080 |
 | Swagger de M4 | http://localhost:8004/docs |
-| Front de M4 (G03), con mapa | http://localhost:8040 — pegar en "Token" el resultado de `bash scripts/defensa.sh token-m4` (vence a los 5 min) |
+| Front de M4 (G03), con mapa | http://localhost:8040 — usa automáticamente la sesión de conductor abierta en M3 |
 | Ubicación de M3, después del login | http://localhost:3003/ui/location |
 
 Dentro de Docker, M3 llama a `http://m4:8000`, **no a localhost**. `M4_BASE_URL` se configura en el entorno del Compose. La URL pública del issuer es `http://localhost:8080/realms/ds-2026-realm`; el token y JWKS se consultan internamente por `http://keycloak:8080`. La diferencia permite conservar el login del navegador.
@@ -101,8 +109,7 @@ Datos preparados:
 - Vehículo: Toyota Corolla, patente `M3D001`, AUTO, aprobado.
 - Licencia, seguro y cédula: aprobados, emitidos antes de hoy y vigentes.
 - Las fechas iniciales se generan con 180 días de vigencia. La carga no renueva ni pisa documentos que ya existan.
-- Viaje local completado para RF-3.7: `demo-completado-1`, cliente `cliente-demo-1`.
-- Viaje local sin completar para el caso negativo: `demo-pendiente-1`.
+- Para RF-3.7 la pantalla ofrece tres viajes locales completados y uno sin completar, propios de cada conductor de prueba.
 - Otros perfiles sintéticos permiten mostrar estados pendiente, observado y suspendido sin alterar al conductor principal.
 
 La carga se puede repetir sin insertar duplicados. Es una preparación de datos, no una simulación de llamadas a M4. Evitar editar documentos del conductor principal antes de demostrar disponibilidad, porque una nueva revisión queda pendiente.
@@ -121,7 +128,7 @@ La carga se puede repetir sin insertar duplicados. Es una preparación de datos,
 10. Abrir **Ubicación simulada**. Mostrar latitud, longitud, fecha y sincronización. Esperar dos actualizaciones: las coordenadas cambian por movimientos pequeños.
 11. Abrir `LocationSimulationService.publishConnectedLocations`, `nextPosition` y `ExternalModulesClient.sendLocation`. Mostrar el PUT en logs M3/M4.
 12. Desmarcar conexión y disponibilidad. M3 envía `false/false`; el simulador deja de enviar para ese conductor. La pantalla conserva la última posición con su fecha.
-13. En **Valoraciones**, intentar `demo-pendiente-1`: se rechaza. Usar `demo-completado-1`, puntuación 5 y comentario: se guarda. Repetir con un nuevo formulario: se rechaza el duplicado.
+13. En **Valoraciones**, seleccionar el viaje de prueba sin completar: se rechaza. Seleccionar uno completado, una puntuación y comentario: se guarda. Repetir con un nuevo formulario: se rechaza el duplicado. También se puede simular una valoración recibida por el conductor y ver su promedio.
 14. Abrir otra sesión de navegador/incógnito con `m3-operator`. En **Conductores**, elegir un perfil pendiente para mostrar revisión de documentos y decisión de habilitación con motivo. Usar un perfil distinto del principal.
 15. Para alta desde cero, ingresar con `m3-alta-prueba`; crear el perfil. Esa identidad sólo puede tener un perfil.
 16. Mostrar persistencia con los comandos siguientes. Cerrar con el flujo `Controller → Service → Repository / cliente HTTP`.
@@ -154,20 +161,32 @@ Para detener conservando datos: `bash scripts/defensa.sh parar`. Para volver a l
 
 Si M4 falla, disponibilidad queda `RETRYING` y, tras los intentos limitados, `FAILED`. El botón permite reintentar. La ubicación muestra que no se pudo enviar y vuelve a intentarse en el siguiente intervalo mientras haya conexión. Cada llamada HTTP tiene timeout; no se retiene una llamada bloqueada indefinidamente.
 
-## Cómo encontrar los archivos
+## Interfaz de M4 para la demo
 
-Las rutas Java de esta guía empiezan en `src/main/java/ar/edu/utn/frre/m3/`. Por ejemplo, `application/usecase/CustomerRatingService.java` es un archivo real dentro de esa carpeta. Templates: `src/main/resources/templates/`. En el editor buscar el nombre de la clase con Ctrl+P.
+1. Abrir M3 en `http://localhost:3003` e iniciar sesión como conductor.
+2. Abrir M4 en `http://localhost:8040` y recargar la página.
+3. En **Conductores y Estado** aparece el nombre, disponibilidad y última ubicación de la sesión de M3. El mapa muestra ese conductor sin agregarlo manualmente.
+4. El backend de M3 genera y manda la posición aproximadamente cada dos segundos. El panel de M4 consulta los datos de la sesión también cada dos segundos. La ubicación mostrada se obtiene de M3; el indicador confirma el último envío a M4.
+5. Para cambiar la disponibilidad, usar el enlace **Cambiar disponibilidad en M3**. El simulador independiente de M4 queda dentro de una sección opcional y no es necesario para la integración.
+6. En **Cercanos y Reservas** se usa al principio la ubicación de la sesión como origen y se buscan conductores automáticamente cada diez segundos. Se puede elegir otro origen en el mapa. M4 verifica la disponibilidad y consulta M3; el UUID se completa con el conductor de la sesión para las operaciones que lo necesiten.
 
-```text
-Pantalla Thymeleaf / request REST
-  ↓ Controller: recibe y valida el formato
-  ↓ Service / Use Case: permisos y reglas de negocio
-  ↓ Repository (puerto): qué datos se necesitan
-  ↓ PersistenceAdapter → SpringData...Repository → JpaEntity
-  ↓ PostgreSQL, base propia de M3
+Para mostrar más resultados, con los servicios levantados ejecutar una vez:
+
+```bash
+bash scripts/preparar-cercanos.sh
 ```
 
-Un puerto es una interfaz Java: permite cambiar la implementación sin reescribir el caso de uso. JPA traduce objetos a filas. Spring Data implementa consultas de repositorio. Flyway crea/actualiza las tablas usando `src/main/resources/db/migration`. `domain` contiene reglas sin Spring, JPA ni HTTP.
+El script crea seis **perfiles ficticios** en M3: Ana, Bruno, Camila y Diego con auto; Elena y Fabio con moto. Les agrega vehículos y documentos de prueba y usa la API de M3 para ponerlos disponibles. M3 envía el estado y la ubicación a M4. Los ejemplos no son cuentas de login. Con el filtro **AUTO** aparecen los autos y con **MOTO** aparecen las motos; también pueden aparecer otros conductores elegibles. La pantalla reconoce los UUID de estos ejemplos para mostrar sus etiquetas; los resultados y las distancias los devuelve M4.
+
+Se puede volver a ejecutar el comando después de reiniciar M4: no duplica los perfiles y vuelve a sincronizar los seis ejemplos. El script sólo cambia el estado de estos perfiles ficticios. Los datos están en `scripts/seed-cercanos.sql` y el envío por la API en `scripts/preparar-cercanos.sh`.
+
+**Acceso automático:** el proxy local de la interfaz comprueba que exista una sesión de conductor en M3 y obtiene los tokens desde el backend, sin mostrarlos al navegador ni pedir que se copien. El token se usa para las solicitudes a M4 y se renueva automáticamente. Si la sesión vence, volver a iniciar sesión en M3 y recargar M4. Esta ayuda está habilitada sólo en el perfil local `defensa`.
+
+El simulador de la interfaz de M4 no puede cambiar la ubicación ni el estado de conductores que ya existen en M3: así no pisa los datos que M3 envía. Puede seguir utilizándose para conductores de prueba propios del simulador.
+
+Comprobación local del 02/12: M4 recibió la ubicación de Carlos desde M3. Con Ana, uno de los ejemplos, se cambió el estado en M3: al quedar no disponible desapareció de la búsqueda de M4 y, al volver a disponible, reapareció. Después de la prueba Ana quedó disponible. La búsqueda de autos y motos se verificó también en la interfaz de M4.
+
+La adaptación de la interfaz se comparte desde M3 en `integracion/m4-frontend.patch`. Al ejecutar `bash scripts/defensa.sh preparar` o `iniciar`, el script la aplica a la copia local de M4 si todavía no está aplicada. Si encuentra cambios incompatibles, se detiene sin sobrescribirlos. No se publica automáticamente nada en el repositorio del grupo 3.
 
 ## RF-3.1 — Crear, consultar y actualizar perfil
 
@@ -290,24 +309,24 @@ El cliente obtiene un JWT técnico en `ServiceTokenProvider.token`. La copia loc
 | Pantalla | `workspace.html`, sección location; `/ui/location`. |
 | Controller | `LocationWebController.location`: lee conductor, intención y última posición. |
 | Generación | `LocationSimulationWorker.publish` → `LocationSimulationService.publishConnectedLocations`. |
-| Movimiento | `LocationSimulationService.nextPosition`: última posición más pequeñas variaciones; se mantiene dentro del área de demo. `GeoPosition` valida números finitos y límites geográficos. |
+| Movimiento | `LocationSimulationService.nextPosition`: avanza hasta el próximo punto del circuito y recién allí cambia de dirección. `GeoPosition` valida las coordenadas. |
 | Repository | `DriverLocationRepository` → `DriverLocationPersistenceAdapter`; tabla `driver_locations`. |
 | HTTP | `ExternalModulesClient.sendLocation`; puerto `M4LocationPort`. |
 
 ```text
-Cada ~5 s, LocationSimulationWorker.publish
+Cada ~2 s, LocationSimulationWorker.publish
   → LocationSimulationService.publishConnectedLocations
   → sólo conductores conectados
-  → posición inicial en Resistencia o nextPosition con un pequeño delta
+  → posición inicial del circuito o nextPosition hacia el siguiente punto
   → GeoPosition valida coordenadas
   → guarda última posición en driver_locations
   → ExternalModulesClient.sendLocation → PUT → M4
   → marca confirmación para mostrar en la pantalla
 ```
 
-Contrato: `PUT /api/v1/conductores/{conductor_id}/ubicacion`, cuerpo `latitud`, `longitud`, `timestamp_ubicacion` UTC. No lleva flags de disponibilidad. El desplazamiento por defecto es de hasta unos 50 metros por actualización. No es una ruta real ni usa GPS. La pantalla se recarga cada cinco segundos; no genera coordenadas.
+Contrato: `PUT /api/v1/conductores/{conductor_id}/ubicacion`, cuerpo `latitud`, `longitud`, `timestamp_ubicacion` UTC. El circuito utiliza geometría de calles de Resistencia: 9 de Julio, Güemes, Almirante Brown y Pellegrini. Los puntos se guardan en el código y no requieren conexión para calcular el movimiento; datos © [colaboradores de OpenStreetMap](https://www.openstreetmap.org/copyright). Es una simulación, no GPS real. Al reiniciar M3 el recorrido simulado empieza en uno de sus puntos; después se mueve en tramos de hasta 8 metros. El mapa de M4 sí necesita internet para dibujar calles.
 
-Parámetros existentes: `LOCATION_SIMULATOR_ENABLED=true`, `LOCATION_SIMULATOR_INTERVAL_MS=5000`, `LOCATION_SIMULATOR_MAX_STEP_METERS=35`. Si se modifican, pasarlos al contenedor en el bloque environment del Compose. Con el intervalo normal, M4 recibe actualizaciones antes de su TTL de ubicación de 30 segundos.
+Parámetros existentes: `LOCATION_SIMULATOR_ENABLED=true`, `LOCATION_SIMULATOR_INTERVAL_MS=2000 (configurado en la demo)`, `LOCATION_SIMULATOR_MAX_STEP_METERS=35`. Si se modifican, pasarlos al contenedor en el bloque environment del Compose. Con el intervalo normal, M4 recibe actualizaciones antes de su TTL de ubicación de 30 segundos.
 
 ## RF-3.7 — Calificación del cliente, contexto local
 
@@ -324,6 +343,8 @@ Parámetros existentes: `LOCATION_SIMULATOR_ENABLED=true`, `LOCATION_SIMULATOR_I
 | Integración | Ninguna llamada a M6 en defensa. Fuera de ese perfil conserva el proveedor anterior. |
 
 Decirlo explícitamente: **«Para la defensa RF-3.7 se demuestra con un proveedor local de contexto de viaje porque M6 no forma parte de las integraciones reales elegidas»**.
+
+La misma pantalla permite **simular una valoración recibida por el conductor**: `WorkspaceWebController.demoDriverRating` llama a `DriverRatingService.rate` y guarda la puntuación en `driver_ratings`. Está habilitado sólo con `m3.defensa=true`; los viajes y el pasajero son de prueba. Cada viaje admite una calificación y el resultado cuenta en el promedio local del conductor. No representa una llamada real de M2.
 
 ## Reparto para 10 personas
 
@@ -448,7 +469,7 @@ adapter/web/LocationWebController.java (location)
   ↓ adapter/integration/ExternalModulesClient.java (sendLocation)
 ```
 
-**Qué decir:** «Cada cinco segundos el backend toma los conductores conectados. Para cada uno parte de una coordenada de Resistencia y después suma pequeños desplazamientos. GeoPosition valida latitud y longitud. Se guarda la última posición y el cliente hace PUT a M4 con coordenadas y fecha UTC. La pantalla sólo consulta y se recarga para mostrarlo; no calcula ubicación ni tiene un mapa. Si desconectamos al conductor, deja de enviar».
+**Qué decir:** «Cada dos segundos el backend toma los conductores conectados en la demo. Para cada uno parte de una coordenada de Resistencia y después suma pequeños desplazamientos. GeoPosition valida latitud y longitud. Se guarda la última posición y el cliente hace PUT a M4 con coordenadas y fecha UTC. La pantalla sólo consulta y se recarga para mostrarlo; no calcula ubicación ni tiene un mapa. Si desconectamos al conductor, deja de enviar».
 
 ## Pruebas y límites
 
@@ -476,7 +497,9 @@ docker rm -f m3-rabbit-tests
 
 Si `m3_tests` ya existe, omitir `createdb`. Esperar a que `rabbitmq-diagnostics` indique `Ping succeeded` antes de ejecutar Maven; puede tardar unos segundos. El informe está en `target/surefire-reports` y la cobertura en `target/site/jacoco/index.html`. Estas pruebas incluyen recorridos anteriores M5/M6 y no requieren levantar dichos módulos. El broker temporal sirve para probar el consumidor ya existente; no es una dependencia de la presentación.
 
-Resultado verificado el 01/12/2026, Java 21 en Docker: **506 pruebas, 0 fallos, 0 errores, 0 omitidas**. `./mvnw clean verify` finalizó correctamente, incluyendo ArchUnit, PostgreSQL, RabbitMQ y el control JaCoCo. Cobertura: **88,68 % de líneas y 73,05 % de ramas**, por encima de los mínimos configurados (75 % / 50 %).
+Resultado de la versión anterior, verificado el 01/12/2026 con Java 21 en Docker: **518 pruebas, 0 fallos, 0 errores, 0 omitidas**. Cobertura: **88,72 % de líneas y 72,84 % de ramas**.
+
+Resultado de la versión actual, verificado el 02/12/2026: **535 pruebas, 0 fallos, 0 errores y 0 omitidas**, con PostgreSQL y RabbitMQ temporales, separados de los datos de la demostración. `clean verify` terminó correctamente; cobertura: **88,71 % de líneas y 72,94 % de ramas**.
 
 Prueba real adicional: login OIDC de DRIVER y OPERATOR; renderizado de las pantallas principales; estados `true/false` y `true/true` confirmados por M4; ubicación cambiante recibida en el contenedor M4, con TTL observado de 28 segundos; calificación local rechazada para viaje pendiente, aceptada para completado y duplicado rechazado. No se levantó M5 ni M6. La calificación creada por la prueba se retiró para dejar ese ejemplo listo para la exposición.
 
@@ -490,7 +513,7 @@ Prueba real adicional: login OIDC de DRIVER y OPERATOR; renderizado de las panta
 
 Contratos consultados: [M4 G03 OpenAPI](https://github.com/FRRe-DS/2026-03-TPI/blob/main/openapi.yml), [Dockerfile de M4](https://github.com/FRRe-DS/2026-03-TPI/blob/ddb6059f87e0f405c1a809b400a2b90f16071b59/Dockerfile). Contrato propio de M3: `contracts/openapi.yaml`.
 
-## Lista exacta de archivos de esta entrega
+## Archivos de la preparación inicial de la defensa
 
 - `.gitignore`
 - `DEFENSA_TPI.md`

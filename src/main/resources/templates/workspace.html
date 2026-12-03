@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es" xmlns:th="http://www.thymeleaf.org">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta th:if="${page == 'location'}" http-equiv="refresh" content="5">
+<meta th:if="${page == 'location'}" http-equiv="refresh" content="2">
 <title th:text="${title} + ' · M3'">M3</title><link rel="stylesheet" th:href="@{/css/workspace.css}"></head>
 <body>
 <th:block th:fragment="navigation">
@@ -73,7 +73,7 @@
 <button type="submit">Guardar solicitud</button></form>
 <a href="/ui/availability">Actualizar sincronización</a> · <a href="/ui/location">Ver ubicación simulada</a></div></section>
 <section th:if="${page == 'location'}"><div class="panel">
-<p>Ubicación simulada para fines de demostración. El backend genera las coordenadas; esta pantalla se actualiza cada 5 segundos.</p>
+<p>Ubicación simulada para fines de demostración. El backend genera las coordenadas; esta pantalla se actualiza cada 2 segundos.</p>
 <p>Conductor: <strong th:text="${driver.displayName}"></strong></p>
 <p th:text="${intent != null and intent.connected ? 'Estado: Conectado' : 'Estado: Desconectado'}"></p>
 <p th:text="${intent != null and intent.effectiveAvailable() ? 'Disponible: Sí' : 'Disponible: No'}"></p>
@@ -94,7 +94,8 @@
 <div><dt>Destino</dt><dd th:text="${offer.destino.direccion != null ? offer.destino.direccion : offer.destino.latitud + ', ' + offer.destino.longitud}"></dd></div>
 <div><dt>Tipo de servicio</dt><dd th:text="${offer.tipoServicio}"></dd></div>
 <div><dt>Vence</dt><dd th:text="${offer.venceEn}"></dd></div></dl>
-<div class="actions"><form method="post" th:action="@{/ui/offers/{id}/decision(id=${offer.id})}">
+<p th:unless="${legacyOffersEnabled}" class="hint">La oferta se acepta o rechaza directamente en M5.</p>
+<div class="actions" th:if="${legacyOffersEnabled}"><form method="post" th:action="@{/ui/offers/{id}/decision(id=${offer.id})}">
 <input type="hidden" name="decision" value="RECHAZADO"><button type="submit" class="secondary">Rechazar</button></form>
 <form method="post" th:action="@{/ui/offers/{id}/decision(id=${offer.id})}">
 <input type="hidden" name="decision" value="ACEPTADO"><button type="submit">Aceptar</button></form></div>
@@ -170,10 +171,13 @@
 <article th:each="q : ${decisions}"><p th:text="${q.vehicleId == null ? 'Conductor' : 'Vehículo ' + q.vehicleId}"></p><strong th:text="${q.previousStatus + ' → ' + q.newStatus}"></strong><p th:text="${q.reason}"></p><small th:text="${q.occurredAt + ' · ' + q.actorSubject}"></small></article></div>
 </section>
 <section th:if="${page == 'ratings'}"><div class="panel"><h2>Valorar un cliente</h2><p>Ingresá el identificador de un viaje completado. Se verificará que esté asignado a vos antes de registrar tu valoración.</p>
-<p th:if="${defense}" class="notice">RF-3.7 usa contexto local, sin M6. Viaje completado: demo-completado-1. Sin completar: demo-pendiente-1.</p>
+<p th:if="${defense}" class="notice">Viajes de prueba locales para el conductor de esta sesión, sin conexión con M6.</p>
 <form method="post" th:action="@{/ui/customer-ratings}" class="form-grid"><input type="hidden" name="idempotencyKey" th:value="${idempotencyKey}">
-<label>Viaje<input name="tripId" required maxlength="128" placeholder="Ej. VIAJE-2026-001"></label><label>Puntuación<select name="score"><option value="5">5 · Excelente</option><option value="4">4 · Muy bueno</option><option value="3">3 · Bueno</option><option value="2">2 · Regular</option><option value="1">1 · Malo</option></select></label>
+<label>Viaje<select th:if="${defense}" name="tripId"><option th:value="${'demo-completado-1-' + driver.id}">Viaje de prueba 1 · completado</option><option th:value="${'demo-completado-2-' + driver.id}">Viaje de prueba 2 · completado</option><option th:value="${'demo-completado-3-' + driver.id}">Viaje de prueba 3 · completado</option><option th:value="${'demo-pendiente-1-' + driver.id}">Viaje de prueba · sin completar</option></select><input th:unless="${defense}" name="tripId" required maxlength="128" placeholder="Ej. VIAJE-2026-001"></label><label>Puntuación<select name="score"><option value="5">5 · Excelente</option><option value="4">4 · Muy bueno</option><option value="3">3 · Bueno</option><option value="2">2 · Regular</option><option value="1">1 · Malo</option></select></label>
 <label>Comentario<textarea name="comment" maxlength="500" placeholder="Ej. El viaje fue puntual y cordial"></textarea></label><button>Registrar valoración</button></form></div>
+<div class="panel" th:if="${defense}"><h2>Simular valoración recibida por el conductor</h2><p>Un pasajero de prueba califica al conductor de esta sesión. Es una simulación local; se guarda en la base y cuenta para el promedio.</p>
+<form method="post" th:action="@{/ui/customer-ratings/demo-conductor}" class="form-grid"><label>Viaje completado<select name="trip"><option value="1">Viaje de prueba 1</option><option value="2">Viaje de prueba 2</option><option value="3">Viaje de prueba 3</option></select></label><label>Puntuación<select name="score"><option value="5">5 · Excelente</option><option value="4">4 · Muy bueno</option><option value="3">3 · Bueno</option><option value="2">2 · Regular</option><option value="1">1 · Malo</option></select></label><button>Simular valoración al conductor</button></form>
+<p th:if="${ratingSummary.cantidad > 0}">Promedio recibido: <strong th:text="${#numbers.formatDecimal(ratingSummary.promedio, 1, 1) + '/5'}"></strong> · <span th:text="${ratingSummary.cantidad}"></span> calificaciones</p></div>
 <div class="panel"><h2>Mis valoraciones</h2><p th:if="${#lists.isEmpty(ratings)}">Todavía no registraste valoraciones.</p>
 <article th:each="r : ${ratings}"><h3 th:text="${r.score + '/5 · Viaje ' + r.tripId}"></h3><p th:text="${r.comment}"></p><small th:text="${r.createdAt}"></small></article></div></section>
 <section th:if="${page == 'error'}" class="panel"><a href="/ui/register">Crear mi perfil</a> · <a href="/ui">Volver al inicio</a></section>

@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,16 +29,29 @@ import org.slf4j.LoggerFactory;
 public class LocationSimulationService {
     private static final Logger log = LoggerFactory.getLogger(LocationSimulationService.class);
     private static final ZoneId ARGENTINA = ZoneId.of("America/Argentina/Buenos_Aires");
-    private static final double MIN_LATITUDE = -27.60;
-    private static final double MAX_LATITUDE = -27.32;
-    private static final double MIN_LONGITUDE = -59.12;
-    private static final double MAX_LONGITUDE = -58.78;
     private static final double METERS_PER_DEGREE = 111_000.0;
-    private static final List<GeoPosition> RESISTENCIA_STARTS = List.of(
-            new GeoPosition(-27.4511, -58.9867),
-            new GeoPosition(-27.4698, -58.9506),
-            new GeoPosition(-27.4302, -58.9815),
-            new GeoPosition(-27.4570, -58.8306));
+    // Circuito de demostración: 9 de Julio, Güemes, Almirante Brown y Pellegrini.
+    // Geometría de calles: OpenStreetMap, © sus colaboradores (ODbL).
+    static final List<GeoPosition> DEMO_ROUTE = List.of(
+            new GeoPosition(-27.4526561, -58.9847016),
+            new GeoPosition(-27.4525918, -58.9847762),
+            new GeoPosition(-27.4522995, -58.9851202),
+            new GeoPosition(-27.4519648, -58.9855158),
+            new GeoPosition(-27.4518927, -58.9855896),
+            new GeoPosition(-27.4518545, -58.9855457),
+            new GeoPosition(-27.4512328, -58.9848490),
+            new GeoPosition(-27.4511392, -58.9847454),
+            new GeoPosition(-27.4510647, -58.9846572),
+            new GeoPosition(-27.4504301, -58.9839469),
+            new GeoPosition(-27.4503619, -58.9838663),
+            new GeoPosition(-27.4504410, -58.9837742),
+            new GeoPosition(-27.4510482, -58.9830801),
+            new GeoPosition(-27.4511282, -58.9829905),
+            new GeoPosition(-27.4512045, -58.9830708),
+            new GeoPosition(-27.4518438, -58.9837795),
+            new GeoPosition(-27.4519040, -58.9838577),
+            new GeoPosition(-27.4519609, -58.9839215),
+            new GeoPosition(-27.4525958, -58.9846336));
 
     private final AvailabilityIntentRepository intents;
     private final DriverRepository drivers;
@@ -49,6 +61,7 @@ public class LocationSimulationService {
     private final double maxStepMeters;
     private final ar.edu.utn.frre.m3.application.port.DriverLocationRepository locationStore;
     private final Map<UUID, LocationSnapshot> positions = new ConcurrentHashMap<>();
+    private final Map<UUID, Integer> nextRoutePoint = new ConcurrentHashMap<>();
     private final Set<UUID> occupiedDrivers = ConcurrentHashMap.newKeySet();
 
     public LocationSimulationService(AvailabilityIntentRepository intents, DriverRepository drivers,
@@ -80,7 +93,8 @@ public class LocationSimulationService {
                 LocationSnapshot next = positions.compute(intent.getDriverId(), (driverId, current) -> {
                     GeoPosition currentPosition = current == null ? null
                             : new GeoPosition(current.latitude(), current.longitude());
-                    GeoPosition position = currentPosition == null ? initialPosition(driverId) : nextPosition(currentPosition);
+                    GeoPosition position = currentPosition == null || !nextRoutePoint.containsKey(driverId)
+                            ? initialPosition(driverId) : nextPosition(driverId, currentPosition);
                     return new LocationSnapshot(driverId, position.latitude(), position.longitude(), now(), false);
                 });
                 store(next);
@@ -101,6 +115,7 @@ public class LocationSimulationService {
         occupiedDrivers.remove(driverId);
         LocationSnapshot snapshot = new LocationSnapshot(driverId, destination.latitude(), destination.longitude(), now(), false);
         positions.put(driverId, snapshot);
+        nextRoutePoint.put(driverId, nearestRoutePoint(destination));
         store(snapshot);
         AvailabilityIntent intent = intents.findByDriverId(driverId).orElse(null);
         log.info("[LOCATION-SIM] M6 completed trip reposition driver={} lat={} lng={}",
@@ -109,20 +124,21 @@ public class LocationSimulationService {
         markM4Synced(driverId);
     }
 
-    /** Pure movement step, clamped to the Resistencia demo area. */
-    public GeoPosition nextPosition(GeoPosition current) {
-        double latitudeStep = ThreadLocalRandom.current().nextDouble(-maxStepMeters, maxStepMeters)
-                / METERS_PER_DEGREE;
-        double longitudeScale = Math.cos(Math.toRadians(current.latitude())) * METERS_PER_DEGREE;
-        double longitudeStep = ThreadLocalRandom.current().nextDouble(-maxStepMeters, maxStepMeters)
-                / longitudeScale;
-        double latitude = current.latitude() + latitudeStep;
-        double longitude = current.longitude() + longitudeStep;
-        if (insideResistencia(current)) {
-            latitude = reflect(latitude, MIN_LATITUDE, MAX_LATITUDE);
-            longitude = reflect(longitude, MIN_LONGITUDE, MAX_LONGITUDE);
+    /** Avanza en línea recta hasta el próximo punto; dobla recién al llegar a él. */
+    private GeoPosition nextPosition(UUID driverId, GeoPosition current) {
+        int index = nextRoutePoint.get(driverId);
+        GeoPosition target = DEMO_ROUTE.get(index);
+        double deltaLat = target.latitude() - current.latitude();
+        double deltaLon = target.longitude() - current.longitude();
+        double meters = Math.hypot(deltaLat * METERS_PER_DEGREE,
+                deltaLon * METERS_PER_DEGREE * Math.cos(Math.toRadians(current.latitude())));
+        double step = Math.min(maxStepMeters, 8.0);
+        if (meters <= step) {
+            nextRoutePoint.put(driverId, (index + 1) % DEMO_ROUTE.size());
+            return target;
         }
-        return new GeoPosition(latitude, longitude);
+        double fraction = step / meters;
+        return new GeoPosition(current.latitude() + deltaLat * fraction, current.longitude() + deltaLon * fraction);
     }
 
     public GeoPosition currentPosition(UUID driverId) {
@@ -169,6 +185,7 @@ public class LocationSimulationService {
         Driver driver = drivers.findById(driverId).orElseThrow(() -> DriverNotFoundException.forId(driverId));
         LocationSnapshot snapshot = new LocationSnapshot(driverId, latitude, longitude, now(), false);
         positions.put(driverId, snapshot);
+        nextRoutePoint.put(driverId, nearestRoutePoint(new GeoPosition(latitude, longitude)));
         store(snapshot);
         try {
             publish(driver, intents.findByDriverId(driverId).orElse(null), snapshot);
@@ -210,18 +227,20 @@ public class LocationSimulationService {
     }
 
     private GeoPosition initialPosition(UUID driverId) {
-        return RESISTENCIA_STARTS.get(Math.floorMod(driverId.hashCode(), RESISTENCIA_STARTS.size()));
+        int index = Math.floorMod(driverId.hashCode(), DEMO_ROUTE.size());
+        nextRoutePoint.put(driverId, (index + 1) % DEMO_ROUTE.size());
+        return DEMO_ROUTE.get(index);
     }
 
-    private double reflect(double value, double minimum, double maximum) {
-        if (value < minimum) return minimum + (minimum - value);
-        if (value > maximum) return maximum - (value - maximum);
-        return value;
-    }
-
-    private boolean insideResistencia(GeoPosition position) {
-        return position.latitude() >= MIN_LATITUDE && position.latitude() <= MAX_LATITUDE
-                && position.longitude() >= MIN_LONGITUDE && position.longitude() <= MAX_LONGITUDE;
+    private int nearestRoutePoint(GeoPosition position) {
+        int nearest = 0;
+        double best = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < DEMO_ROUTE.size(); i++) {
+            GeoPosition point = DEMO_ROUTE.get(i);
+            double distance = Math.hypot(point.latitude() - position.latitude(), point.longitude() - position.longitude());
+            if (distance < best) { best = distance; nearest = i; }
+        }
+        return nearest;
     }
 
     private void publish(AvailabilityIntent intent, LocationSnapshot snapshot) {

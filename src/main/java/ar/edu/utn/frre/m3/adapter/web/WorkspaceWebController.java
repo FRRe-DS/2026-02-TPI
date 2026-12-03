@@ -45,6 +45,8 @@ public class WorkspaceWebController {
     private final ModulePortal modulePortal;
     @Value("${app.demo-access.enabled:false}") private boolean demoAccessEnabled;
     @Value("${app.demo-access.subject:}") private String demoAccessSubject;
+    @Value("${m3.legacy-offers-enabled:false}") private boolean legacyOffersEnabled;
+    @Value("${m3.defensa:false}") private boolean defense;
     public WorkspaceWebController(DriverWorkspaceService workspace, RequestAvailabilityUseCase availability,
             RegisterVehicleDocumentUseCase vehicleDocuments, ReviewDocumentUseCase reviews, CreateDriverProfileUseCase createDriver, QualificationService qualification, CustomerRatingService ratings, ar.edu.utn.frre.m3.application.port.AvailabilityDeliveryPort delivery, DevelopmentMode developmentMode,
             DriverOfferService offers, UpdateDriverStateService stateUpdates, DriverRatingService driverRatings,
@@ -185,6 +187,7 @@ public class WorkspaceWebController {
     }
     /** Pedidos: las solicitudes PENDIENTE guardadas (contrato M3 2.0.0), lleguen de a una o por lote de M5. */
     @GetMapping("/ui/offers") public String offers(Model model) {
+        model.addAttribute("legacyOffersEnabled", legacyOffersEnabled);
         UUID driverId=workspace.current().getId();
         model.addAttribute("offers",offers.list(driverId,EstadoSolicitud.PENDIENTE));
         return page(model,"offers","Pedidos recibidos");
@@ -192,6 +195,10 @@ public class WorkspaceWebController {
     /** Misma regla que POST /solicitudes/{id}: aceptar confirma con M5 y deja al conductor OCUPADO; rechazar no consulta a M5. */
     @PostMapping("/ui/offers/{offerId}/decision") public String decideOffer(@PathVariable UUID offerId,
             @RequestParam String decision,RedirectAttributes flash) {
+        if (!legacyOffersEnabled) {
+            flash.addFlashAttribute("error", "Las ofertas se aceptan o rechazan directamente en M5.");
+            return "redirect:/ui/offers";
+        }
         try {
             Solicitud updated=offers.respond(offerId,decision,java.time.Instant.now());
             flash.addFlashAttribute("success",updated.estado()==EstadoSolicitud.ACEPTADO
@@ -229,6 +236,8 @@ public class WorkspaceWebController {
     }
     @GetMapping("/ui/customer-ratings") public String ratings(Model model) {
         Driver driver=workspace.current(); model.addAttribute("ratings",ratings.history(driver.getId(),0,100));
+        model.addAttribute("driver", driver);
+        model.addAttribute("ratingSummary", driverRatings.summary(driver.getId()));
         model.addAttribute("idempotencyKey",UUID.randomUUID().toString());
         return page(model,"ratings","Valoraciones");
     }
@@ -236,6 +245,22 @@ public class WorkspaceWebController {
             @RequestParam(defaultValue="") String comment,@RequestParam String idempotencyKey,RedirectAttributes flash) {
         try { ratings.rate(workspace.current().getId(),tripId,score,comment,idempotencyKey); flash.addFlashAttribute("success","Valoración registrada."); }
         catch(DomainValidationException | IllegalArgumentException | IntegrationUnavailableException | IdempotencyConflictException ex) { flash.addFlashAttribute("error",ex.getMessage()); }
+        return "redirect:/ui/customer-ratings";
+    }
+    /** Sólo en la defensa: simula que un pasajero calificó al conductor de la sesión. */
+    @PostMapping("/ui/customer-ratings/demo-conductor") public String demoDriverRating(
+            @RequestParam String trip, @RequestParam int score, RedirectAttributes flash,
+            jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
+        if (!defense) { response.sendError(404); return null; }
+        try {
+            if (!Set.of("1", "2", "3").contains(trip)) throw new IllegalArgumentException("Seleccioná un viaje de prueba.");
+            UUID driverId = workspace.current().getId();
+            UUID tripId = UUID.nameUUIDFromBytes(("valoracion-demo:" + driverId + ":" + trip).getBytes(StandardCharsets.UTF_8));
+            driverRatings.rate(driverId, tripId, score);
+            flash.addFlashAttribute("success", "Valoración de prueba registrada para el conductor.");
+        } catch (DomainValidationException | IllegalArgumentException | ar.edu.utn.frre.m3.application.exception.CalificacionDuplicadaException ex) {
+            flash.addFlashAttribute("error", ex.getMessage());
+        }
         return "redirect:/ui/customer-ratings";
     }
     @ExceptionHandler({IllegalArgumentException.class, DriverAccessDeniedException.class, ar.edu.utn.frre.m3.application.exception.DriverAlreadyExistsException.class})

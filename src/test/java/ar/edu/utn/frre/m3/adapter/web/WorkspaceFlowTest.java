@@ -50,6 +50,11 @@ class WorkspaceFlowTest {
         mvc.perform(get("/login/m1"))
             .andExpect(status().isOk()).andExpect(content().string(containsString("M1 no está iniciado")));
     }
+    @Test void simulatedDriverRatingIsUnavailableOutsideDefense() throws Exception {
+        mvc.perform(post("/ui/customer-ratings/demo-conductor").with(user(subject).roles("DRIVER")).with(csrf())
+                .param("trip", "1").param("score", "5"))
+                .andExpect(status().isNotFound());
+    }
     @Test void rendersEveryIntegratedScreen() throws Exception {
         for(String path : new String[]{"/ui/profile","/ui/vehicles","/ui/documents","/ui/availability","/ui/qualification",
                 "/ui/operator/drivers","/ui/operator/drivers/"+driverId,"/ui/customer-ratings","/ui/register","/ui/drivers/"+driverId+"/documents"}) {

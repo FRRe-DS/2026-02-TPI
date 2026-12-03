@@ -16,7 +16,15 @@ Guía de demo, credenciales locales y recorrido de código para los diez integra
 los arranques siguientes reutilizan imágenes locales. Después de cambiar código,
 usar `bash scripts/defensa.sh preparar` para reconstruir M3.
 
+Se adoptan los cambios de la propuesta común **M3 3.0.1** del PR 22 (revisión
+`f8b73fb3a865c936aa32b721d54777ee0790a690`, pendiente de aprobación al revisarla).
+Cambios, compatibilidad y ejemplos: [ACTUALIZACION_M3_3.0.1.md](contracts/ACTUALIZACION_M3_3.0.1.md).
+
 ## 1. Iniciar la aplicación
+
+Para la demo con M3 y la copia local de M4 del grupo 3, consultar
+[DEFENSA_TPI.md](DEFENSA_TPI.md). Docker construye ambos módulos desde las
+carpetas `APLICACION` y `M4-GRUPO-3`, ubicadas una al lado de la otra.
 
 Se requiere **Java 21** y PostgreSQL con `initdb`, `pg_ctl`, `psql` y `createdb`.
 También se requiere Docker en ejecución: M1/Keycloak local se inicia en un
